@@ -138,8 +138,7 @@ export default async function ManualLeadValidationPage({
           </h1>
 
           <p className="mt-3 max-w-3xl text-base leading-7 text-slate-400">
-            Every qualification decision is manual, tenant-scoped and
-            auditable. This queue never assigns or routes a lead automatically.
+            Review enquiries for your workspace and record the reason for each decision.
           </p>
         </div>
 
@@ -154,7 +153,6 @@ export default async function ManualLeadValidationPage({
       {updated ? (
         <p className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-5 py-4 text-sm font-medium text-emerald-300">
           Manual validation decision saved: {updated}.
-          Assignment and routing remain unchanged.
         </p>
       ) : null}
 
@@ -445,8 +443,7 @@ export default async function ManualLeadValidationPage({
                     </div>
 
                     <p className="text-xs leading-5 text-slate-500">
-                      This records a qualification decision only. It does not
-                      create an assignment, route a lead or notify a customer.
+                      For website enquiries with a callback rule, approval creates the first callback.
                     </p>
                   </form>
                 </div>
