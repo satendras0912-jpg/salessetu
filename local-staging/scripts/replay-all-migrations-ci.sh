@@ -134,4 +134,8 @@ if [[ -n "${INTAKE_TRANSPORT_FIXTURE:-}" ]]; then
   )
 fi
 
+if [[ "${RUN_N8N_CONSULTATION_QA:-}" == 1 ]]; then
+  bash "$GITHUB_WORKSPACE/local-staging/scripts/test-consultation-n8n.sh"
+fi
+
 printf 'PASS: isolated full migration replay applied %s migrations with capture RPC privileges checked\n' "$applied_count"
