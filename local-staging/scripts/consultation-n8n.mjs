@@ -37,7 +37,7 @@ if (process.argv[2] === 'prepare') {
   for (const name of ['KR_QA_RUN_ID', 'KR_QA_WEBHOOK_KEY', 'KR_QA_N8N_URL', 'KR_QA_DEDUPE_KEY']) websiteEnv[name] = env[name];
   function loadModule(file, imports) {
     const exports = {};
-    const source = ts.transpileModule(read(file), { compilerOptions: {
+    const source = ts.transpileModule(read(file + '.fixture'), { compilerOptions: {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS
     } }).outputText;
     vm.runInNewContext(source, { exports, require(name) {
