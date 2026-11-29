@@ -1,5 +1,8 @@
 name: Isolated trigger and retry compatibility
 on:
+  pull_request:
+    branches:
+      - feature/isolated-local-supabase-contract-harness
   push:
     branches:
       - test/intake-trigger-retry-compat-20261129
