@@ -107,4 +107,17 @@ psql "$DB_URL" --set ON_ERROR_STOP=1 --command "
   end
   \$\$;"
 
+psql "$DB_URL" --set ON_ERROR_STOP=1 --file "$GITHUB_WORKSPACE/local-staging/scripts/test-intake-execution-permissions.sql"
+
+# The optional transport fixture is pinned by the review workflow.
+if [[ -n "${INTAKE_TRANSPORT_FIXTURE:-}" ]]; then
+  (
+    cd "$INTAKE_TRANSPORT_FIXTURE"
+    psql "$DB_URL" --set ON_ERROR_STOP=1 --file local-staging/scripts/test-intake-synthetic-flow.sql
+    psql "$DB_URL" --set ON_ERROR_STOP=1 --file local-staging/scripts/setup-intake-transport-fixture.sql
+    node local-staging/scripts/test-intake-transport.mjs
+    psql "$DB_URL" --set ON_ERROR_STOP=1 --file local-staging/scripts/verify-intake-transport-fixture.sql
+  )
+fi
+
 printf 'PASS: isolated full migration replay applied %s migrations with capture RPC privileges checked\n' "$applied_count"
