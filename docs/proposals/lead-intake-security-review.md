@@ -31,3 +31,48 @@ No database changes, webhook calls, customer data, live leads, deployment, or wo
 `enqueue_lead_capture_intake_processing()` and `retry_lead_capture_intakes(integer)` are SECURITY DEFINER functions owned by postgres that call `attempt_lead_capture_intake(uuid)`. The retry RPC itself is executable by anon and authenticated and has the same null-unsafe role guard. Determine whether it needs restriction and a null-safe guard as part of the reviewed fix; inspect all legitimate consumers and scheduler execution contexts first. A stricter null guard may break trigger or scheduled processing when auth.role() is NULL. Do not infer abuse solely from privilege metadata.
 
 Published n8n version 1939a266 has a POST webhook with no n8n webhook authentication, responds immediately, and maps route_key from the incoming body. The current editor and published versions differ. Its table selector did not finish loading in the read-only history view; the target and any upstream proxy protections remain unverified. A separate authenticated flow should be tested without altering this shared published webhook.
+
+## Candidate SQL for disposable review only
+
+This candidate is deliberately not in the migrations directory and MUST NOT be run against production. It illustrates the privilege and null-guard change, but is not approved: trigger, scheduler and retry paths may legitimately use a null JWT role and must be redesigned or demonstrated compatible before a migration is authored. It has not been executed or tested in this PR.
+
+```sql
+begin;
+
+do $review_only$
+declare
+  target regprocedure;
+  original_definition text;
+  proposed_definition text;
+begin
+  foreach target in array array[
+    'public.ingest_lead_capture_intake(jsonb)'::regprocedure,
+    'public.attempt_lead_capture_intake(uuid)'::regprocedure,
+    'public.retry_lead_capture_intakes(integer)'::regprocedure
+  ]
+  loop
+    original_definition := pg_get_functiondef(target);
+    if (length(original_definition) - length(replace(original_definition,
+         'auth.role() <> ''service_role''', '')))
+         / length('auth.role() <> ''service_role''') <> 1 then
+      raise exception 'Unexpected guard in %', target;
+    end if;
+    proposed_definition := replace(original_definition,
+      'auth.role() <> ''service_role''',
+      'auth.role() is distinct from ''service_role''');
+    execute proposed_definition;
+  end loop;
+end
+$review_only$;
+
+revoke execute on function public.ingest_lead_capture_intake(jsonb) from public, anon, authenticated;
+revoke execute on function public.attempt_lead_capture_intake(uuid) from public, anon, authenticated;
+revoke execute on function public.retry_lead_capture_intakes(integer) from public, anon, authenticated;
+grant execute on function public.ingest_lead_capture_intake(jsonb) to service_role;
+grant execute on function public.attempt_lead_capture_intake(uuid) to service_role;
+grant execute on function public.retry_lead_capture_intakes(integer) to service_role;
+
+commit;
+```
+
+In particular, this candidate deliberately fails closed on null role; whether this breaks existing database-origin trigger or retry calls is unresolved. A production-ready fix may need a different privileged internal-function design rather than this replacement. No credential, webhook, or row-level data is included.
