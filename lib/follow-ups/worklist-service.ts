@@ -7,6 +7,7 @@ export type WorklistTask = {
   id: string; lead_id: string; title: string; follow_up_type: string;
   status: string; priority: string; due_at: string; assigned_to: string | null;
   leads: {
+    full_name: string | null;
     first_name: string | null; last_name: string | null;
     geo_tag: string | null; preferred_location: string | null; preferred_city: string | null;
   };
@@ -25,7 +26,7 @@ export async function getFollowUpWorklist(filters: WorklistFilters) {
   const bounds = indiaDayBounds(now);
   // Signed-in client preserves RLS; both sides of the join are tenant-scoped.
   let query = supabase.from("follow_up_tasks")
-    .select("id,lead_id,title,follow_up_type,status,priority,due_at,assigned_to,leads!inner(first_name,last_name,geo_tag,preferred_location,preferred_city)", { count: "exact" })
+    .select("id,lead_id,title,follow_up_type,status,priority,due_at,assigned_to,leads!inner(full_name,first_name,last_name,geo_tag,preferred_location,preferred_city)", { count: "exact" })
     .eq("organization_id", organizationId)
     .eq("leads.organization_id", organizationId)
     .is("deleted_at", null)
