@@ -20,7 +20,7 @@ export KR_QA_RUN_ID="$(node -p "require('node:crypto').randomUUID()")"
 export KR_QA_N8N_URL=http://127.0.0.1:5679/webhook/kavyarpit-consultation-staging-qa
 node local-staging/scripts/consultation-n8n.mjs prepare "$dir"
 chmod 0444 "$dir/workflow.json" "$dir/credentials.json"
-opts=(--network host -e N8N_ENCRYPTION_KEY -e N8N_PORT=5679 -e N8N_LISTEN_ADDRESS=127.0.0.1
+opts=(--network host -e N8N_ENCRYPTION_KEY -e N8N_PORT=5679 -e N8N_RUNNERS_BROKER_PORT=5681 -e N8N_LISTEN_ADDRESS=127.0.0.1
   -e N8N_DIAGNOSTICS_ENABLED=false -e N8N_VERSION_NOTIFICATIONS_ENABLED=false
   -v "$volume:/home/node/.n8n")
 docker run --rm "${opts[@]}" -v "$dir/credentials.json:/tmp/qa-creds.json:ro" "$image" import:credentials --input=/tmp/qa-creds.json
@@ -29,6 +29,10 @@ docker run --rm "${opts[@]}" "$image" publish:workflow --id=KRStageConsultQA
 docker run -d --name "$container" "${opts[@]}" "$image" start >/dev/null
 for attempt in {1..60}; do
   if curl -fsS http://127.0.0.1:5679/healthz/readiness >/dev/null 2>&1; then break; fi
+  if [[ "$(docker inspect -f '{{.State.Running}}' "$container")" != true ]]; then
+    docker logs "$container" 2>&1 | tail -25
+    exit 1
+  fi
   sleep 2
 done
 curl -fsS http://127.0.0.1:5679/healthz/readiness >/dev/null
