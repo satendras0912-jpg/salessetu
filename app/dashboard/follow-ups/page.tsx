@@ -67,7 +67,7 @@ export default async function FollowUpWorklistPage({ searchParams }: {
           const overdue = task.status !== "completed" && Date.parse(task.due_at) < Date.parse(result.now);
           const geoQueue = geoQueueLabel(task.leads.geo_tag, task.leads.preferred_location, task.leads.preferred_city);
           return <tr key={task.id} className="bg-slate-900/40">
-            <td className="max-w-sm px-5 py-4"><p className="break-words font-semibold text-white">{task.title}</p><p className="mt-1 text-slate-400">{[task.leads.first_name, task.leads.last_name].filter(Boolean).join(" ") || "Unnamed lead"} · {task.follow_up_type.replaceAll("_", " ")}</p></td>
+            <td className="max-w-sm px-5 py-4"><p className="break-words font-semibold text-white">{task.title}</p><p className="mt-1 text-slate-400">{task.leads.full_name?.trim() || [task.leads.first_name, task.leads.last_name].filter(Boolean).join(" ") || "Unnamed lead"} · {task.follow_up_type.replaceAll("_", " ")}</p></td>
             <td className="whitespace-nowrap px-5 py-4"><time dateTime={task.due_at}>{dateFormat.format(new Date(task.due_at))}</time>{overdue && <p className="mt-1 text-amber-300">Overdue</p>}</td>
             <td className="px-5 py-4"><p className="capitalize">{task.status.replaceAll("_", " ")}</p><p className="mt-1 capitalize text-slate-400">{task.priority}</p></td>
             <td className="px-5 py-4"><p>{!task.assigned_to ? "Unassigned" : task.assigned_to === result.currentUserId ? "You" : "Team member"}</p><p className="mt-1 text-slate-400">{geoQueue}</p></td>
