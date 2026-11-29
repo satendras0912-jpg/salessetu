@@ -59,20 +59,4 @@ begin
     and l.organization_id = '1d6c4444-0000-4000-8000-000000000099';
   if processed <> 2 then raise exception 'Expected two processed synthetic leads, got %', processed; end if;
 end $$;
-
--- Match the PostgREST connection identity. Its selected API role alone
--- must not qualify it for the JWT-free direct-maintenance path.
-set local session authorization authenticator;
-set local role service_role;
-do $$ begin
-  if session_user <> 'authenticator' or current_user <> 'service_role' or auth.role() is not null then
-    raise exception 'Wrong API connection context';
-  end if;
-  begin
-    perform public.retry_lead_capture_intakes(1);
-    raise exception 'Missing service claim was accepted';
-  exception when raise_exception then
-    if sqlerrm <> 'Only service_role may retry lead capture intake' then raise; end if;
-  end;
-end $$;
 rollback;

@@ -109,6 +109,20 @@ psql "$DB_URL" --set ON_ERROR_STOP=1 --command "
 
 psql "$DB_URL" --set ON_ERROR_STOP=1 --file "$GITHUB_WORKSPACE/local-staging/scripts/test-intake-execution-permissions.sql"
 
+# Use an actual connection as the disposable stack's PostgREST login.
+# Supabase's local stack provisions its authenticator with the local DB password.
+api_db_url="$(python3 - <<'PY'
+import os
+from urllib.parse import urlsplit, urlunsplit
+url = urlsplit(os.environ["DB_URL"])
+if url.hostname not in {"127.0.0.1", "localhost"} or url.port != 55322 or url.username != "postgres":
+    raise SystemExit("Expected the disposable replay database")
+netloc = "authenticator:" + url.netloc.split(":", 1)[1]
+print(urlunsplit(url._replace(netloc=netloc)))
+PY
+)"
+psql "$api_db_url" --set ON_ERROR_STOP=1 --file "$GITHUB_WORKSPACE/local-staging/scripts/test-intake-api-connection.sql"
+
 # The optional transport fixture is pinned by the review workflow.
 if [[ -n "${INTAKE_TRANSPORT_FIXTURE:-}" ]]; then
   (

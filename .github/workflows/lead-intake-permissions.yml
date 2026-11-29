@@ -4,6 +4,7 @@ on:
     paths:
       - 'supabase/migrations/*secure_intake_execution.sql'
       - 'local-staging/scripts/test-intake-execution-permissions.sql'
+      - 'local-staging/scripts/test-intake-api-connection.sql'
       - 'local-staging/scripts/replay-all-migrations-ci.sh'
       - '.github/workflows/lead-intake-permissions.yml'
 permissions:
