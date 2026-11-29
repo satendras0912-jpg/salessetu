@@ -25,3 +25,9 @@ A prior branch, feature/harden-lead-capture-rpc-execute, has a forward migration
 - Require reviewed rollback and verification steps, then separate approval before production migration, production workflow changes, or live synthetic tests.
 
 No database changes, webhook calls, customer data, live leads, deployment, or workflow modifications are part of this proposal.
+
+## Additional caller and retry findings (read-only, 2026-11-29)
+
+`enqueue_lead_capture_intake_processing()` and `retry_lead_capture_intakes(integer)` are SECURITY DEFINER functions owned by postgres that call `attempt_lead_capture_intake(uuid)`. The retry RPC itself is executable by anon and authenticated and has the same null-unsafe role guard. Determine whether it needs restriction and a null-safe guard as part of the reviewed fix; inspect all legitimate consumers and scheduler execution contexts first. A stricter null guard may break trigger or scheduled processing when auth.role() is NULL. Do not infer abuse solely from privilege metadata.
+
+Published n8n version 1939a266 has a POST webhook with no n8n webhook authentication, responds immediately, and maps route_key from the incoming body. The current editor and published versions differ. Its table selector did not finish loading in the read-only history view; the target and any upstream proxy protections remain unverified. A separate authenticated flow should be tested without altering this shared published webhook.
