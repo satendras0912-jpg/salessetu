@@ -1,0 +1,27 @@
+# Draft: restrict lead intake RPCs — review proposal only
+
+Status: NOT A MIGRATION. Do not execute or deploy this proposal.
+
+## Evidence
+
+Read-only metadata on 2026-11-29 found that public.ingest_lead_capture_intake(jsonb) and public.attempt_lead_capture_intake(uuid) are executable by anon and authenticated as well as service_role. Their service-role check uses a null-unsafe comparison. These observations establish a hardening gap; they do not establish an exploit or actual abuse.
+
+## Proposed change for a separately authored forward migration
+
+1. Revoke EXECUTE on both exact signatures from PUBLIC, anon, and authenticated; retain EXECUTE for service_role.
+2. Replace each service-role guard with a null-safe comparison (auth.role() IS DISTINCT FROM 'service_role'), preserving all other function behavior.
+3. Ensure trigger and retry paths continue to work with their real execution context. Inspect ownership, effective role inheritance, grants, trigger security context, service role tokens, and all internal callers before choosing the final implementation.
+4. Author the actual migration using the Supabase CLI only after reconciling live migration history. Do not change historical migration files.
+
+A prior branch, feature/harden-lead-capture-rpc-execute, has a forward migration that addresses only the ingest function's grants; it does not by itself address both functions or the null-safe guard. It has diverged from main and must not be merged as-is.
+
+## Validation and release gates
+
+- Compare exact live function definitions, signatures and grants with the target baseline; fail closed if unexpected schema drift is present.
+- Reconcile 045 recorded migrations with repository migration history; reproduce ordering in a disposable environment. CI-only dependency reordering is not production history reconciliation.
+- Verify that authorized insert triggers, retries and service-role callers remain functional; test anon, authenticated and null-role denial with synthetic records.
+- Test idempotency and tenant isolation with the actual schema and a disposable database. PR #129 provides relevant test-only examples; it is not a production migration.
+- Map published n8n workflows and all callers before changing grants or response behavior; the SalesSetu demo API's default webhook points to sales-lead-attribution, though environment overrides and published production versions are not yet verified.
+- Require reviewed rollback and verification steps, then separate approval before production migration, production workflow changes, or live synthetic tests.
+
+No database changes, webhook calls, customer data, live leads, deployment, or workflow modifications are part of this proposal.
