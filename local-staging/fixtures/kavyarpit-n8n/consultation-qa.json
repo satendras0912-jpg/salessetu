@@ -1,0 +1,205 @@
+{
+  "id": "KRStageConsultQA",
+  "name": "Kavyarpit consultation staging QA",
+  "active": false,
+  "versionId": "51b8f03a-96db-44cf-b595-0bbf2ba212aa",
+  "nodes": [
+    {
+      "id": "f791fbc8-4c43-4e5c-81e4-000000000000",
+      "name": "QA webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "kavyarpit-consultation-staging-qa",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "8164a99c-4359-4c97-8ff9-78f4c484d020",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "KRStageHeaderQA",
+          "name": "KR staging webhook key"
+        }
+      }
+    },
+    {
+      "id": "f791fbc8-4c43-4e5c-81e4-000000000001",
+      "name": "Validate synthetic enquiry",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1cbe3758-cb49-4a31-8f26-d442faeb724b",
+              "leftValue": "={{ $json.body.route_key === 'kavyarpit-web' && $json.body.source === 'kavyarpit_buyer_consultation' && $json.body.full_name === 'Kavyarpit QA Buyer' && $json.body.phone === '+919999000000' && /^[0-9a-f]{64}$/.test($json.body.idempotency_key || '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f791fbc8-4c43-4e5c-81e4-000000000002",
+      "name": "Save staging enquiry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://staging-project.invalid/rest/v1/rpc/ingest_lead_capture_intake",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { p_payload: { route_key: 'kavyarpit-web', full_name: 'Kavyarpit QA Buyer', phone: '+919999000000', source: 'kavyarpit_buyer_consultation', preferred_project: $json.body.preferred_project, preferred_location: $json.body.preferred_location, campaign_name: 'Kavyarpit Buyer Consultation QA', metadata: { synthetic: true, consent: true, budget: $json.body.metadata.budget, configuration: $json.body.metadata.configuration, purchase_timeline: $json.body.metadata.purchase_timeline, site_visit_interest: $json.body.metadata.site_visit_interest }, idempotency_key: $json.body.idempotency_key } } }}",
+        "options": {
+          "timeout": 6000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "KRStageDbQA",
+          "name": "KR staging database API"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "f791fbc8-4c43-4e5c-81e4-000000000003",
+      "name": "Return saved receipt",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: $json.status, intake_id: $json.intake_id, lead_id: $json.lead_id, duplicate: $json.duplicate, route_key: 'kavyarpit-web' } }}",
+        "options": {
+          "responseCode": "={{ $json.status === 'processed' && !!$json.lead_id && !!$json.intake_id && typeof $json.duplicate === 'boolean' ? 200 : 502 }}"
+        }
+      }
+    },
+    {
+      "id": "f791fbc8-4c43-4e5c-81e4-000000000004",
+      "name": "Invalid QA input",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        480,
+        560
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"Invalid staging enquiry\"}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "f791fbc8-4c43-4e5c-81e4-000000000005",
+      "name": "Staging service unavailable",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        700
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"Staging intake unavailable\"}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    }
+  ],
+  "connections": {
+    "QA webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate synthetic enquiry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate synthetic enquiry": {
+      "main": [
+        [
+          {
+            "node": "Save staging enquiry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid QA input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save staging enquiry": {
+      "main": [
+        [
+          {
+            "node": "Return saved receipt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Staging service unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}

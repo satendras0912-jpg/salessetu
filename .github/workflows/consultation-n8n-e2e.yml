@@ -1,0 +1,20 @@
+name: Consultation through n8n
+on:
+  pull_request:
+    branches: [fix/intake-permissions-20261129]
+permissions:
+  contents: read
+jobs:
+  consultation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Verify two consultation submissions against disposable services
+        env:
+          RUN_N8N_CONSULTATION_QA: '1'
+        run: bash local-staging/scripts/replay-all-migrations-ci.sh
