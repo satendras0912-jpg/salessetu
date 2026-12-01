@@ -1,0 +1,33 @@
+name: Lead intake permissions
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*secure_intake_execution.sql'
+      - 'local-staging/scripts/test-intake-execution-permissions.sql'
+      - 'local-staging/scripts/test-intake-api-connection.sql'
+      - 'local-staging/scripts/replay-all-migrations-ci.sh'
+      - '.github/workflows/lead-intake-permissions.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c7b213fb430418dc4455fbec2e4d77dc7b41ea5
+          path: .ci-intake-fixture
+          persist-credentials: false
+          sparse-checkout: |
+            local-staging/fixtures
+            local-staging/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Apply migrations and verify intake roles, trigger, retry and website fixture
+        env:
+          INTAKE_TRANSPORT_FIXTURE: ${{ github.workspace }}/.ci-intake-fixture
+        run: bash local-staging/scripts/replay-all-migrations-ci.sh
