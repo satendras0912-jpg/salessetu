@@ -35,6 +35,7 @@ export type SiteVisitWorklistItem = {
   assigned_agent_id: string | null;
   assigned_agent_name: string | null;
   leads: {
+    full_name: string | null;
     first_name: string | null;
     last_name: string | null;
     geo_tag: string | null;
@@ -61,7 +62,7 @@ export async function getSiteVisitWorklist(filters: SiteVisitWorklistFilters) {
   const today = indiaDayBounds(now);
 
   let query = supabase.from("site_visits")
-    .select("id,lead_id,title,visit_type,status,confirmation_status,priority,project_name,visit_city,scheduled_start_at,assigned_agent_id,leads!inner(first_name,last_name,geo_tag,preferred_location,preferred_city)", { count: "exact" })
+    .select("id,lead_id,title,visit_type,status,confirmation_status,priority,project_name,visit_city,scheduled_start_at,assigned_agent_id,leads!inner(full_name,first_name,last_name,geo_tag,preferred_location,preferred_city)", { count: "exact" })
     .eq("organization_id", organizationId)
     .eq("leads.organization_id", organizationId)
     .is("deleted_at", null)
