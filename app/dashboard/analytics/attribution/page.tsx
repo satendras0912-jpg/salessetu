@@ -29,6 +29,23 @@ export default async function LeadAttributionPage() {
   return <div className="space-y-8">
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm font-semibold uppercase tracking-[0.3em] text-cyan-400">SalesSetu Analytics</p><h1 className="mt-3 text-3xl font-bold text-white">Lead Source & Conversion Attribution</h1><p className="mt-3 max-w-3xl text-slate-400">Read-only marketing-to-revenue visibility for leads created since {periodStart}. Attribution is scoped to the active organization.</p></div><Link href="/dashboard/leads" className="inline-flex rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-semibold text-cyan-300 hover:border-cyan-400 hover:text-cyan-100">Open lead operations</Link></header>
     <section aria-label="Attribution totals" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">{cards.map(([label, value, color]) => <article key={label} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5"><p className="text-sm text-slate-400">{label}</p><p className={`mt-2 text-3xl font-bold ${color}`}>{value}</p></article>)}</section>
+    <section id="website-enquiries" aria-labelledby="website-enquiries-title" className="overflow-x-auto rounded-2xl border border-slate-800">
+      <div className="border-b border-slate-800 bg-slate-900/70 px-5 py-4">
+        <h2 id="website-enquiries-title" className="font-semibold text-white">Website enquiries and site visits</h2>
+        <p className="mt-1 text-sm text-slate-400">Visible website enquiries from the last 90 days, grouped by first landing page and traffic source. Visit columns show timed website requests and their current confirmation and completion status.</p>
+      </div>
+      {result.websiteRows === null ? <p className="p-5 text-sm text-amber-200">Website figures could not be loaded. Refresh to try again.</p>
+        : result.websiteRows.length === 0 ? <p className="p-5 text-sm text-slate-300">No website enquiries visible in this period.</p>
+        : <table className="w-full text-left text-sm">
+          <caption className="sr-only">Website enquiries by landing page, source and medium</caption>
+          <thead className="bg-slate-950/70 text-slate-400"><tr>{["Landing page", "Source", "Medium", "Enquiries", "Visit requested", "Confirmed", "Completed"].map(label => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-800">{result.websiteRows.map(row => <tr key={JSON.stringify([row.other_rows, row.landing_path, row.source_label, row.medium_label])}>
+            <th scope="row" className="break-words px-4 py-3 font-medium text-white">{row.landing_path}</th>
+            <td className="px-4 py-3">{row.source_label || "—"}</td><td className="px-4 py-3">{row.medium_label || "—"}</td>
+            <td className="px-4 py-3">{row.enquiries}</td><td className="px-4 py-3">{row.requested}</td><td className="px-4 py-3">{row.confirmed}</td><td className="px-4 py-3">{row.completed}</td>
+          </tr>)}</tbody>
+        </table>}
+    </section>
     <AttributionTable title="By source" rows={result.bySource} />
     <AttributionTable title="By campaign" rows={result.byCampaign} />
     <AttributionTable title="By GEO area" rows={result.byGeo} />

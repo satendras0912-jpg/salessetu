@@ -30,6 +30,17 @@ function mapRow(row: AttributionRpcRow): AttributionRow {
   return { label: row.label, leads: numberValue(row.lead_count), qualified: numberValue(row.qualified_count), followUpReached: numberValue(row.follow_up_count), siteVisitReached: numberValue(row.site_visit_count), dealReached: numberValue(row.deal_count), won: numberValue(row.won_count) };
 }
 
+type WebsiteFunnelRow = {
+  landing_path: string;
+  source_label: string;
+  medium_label: string;
+  other_rows: boolean;
+  enquiries: number;
+  requested: number;
+  confirmed: number;
+  completed: number;
+};
+
 /** The database performs a single permission-checked aggregate, avoiding application-side scans as a tenant grows. */
 export async function getLeadAttributionDashboard() {
   const { context } = await requirePermissionAccess({
@@ -40,11 +51,16 @@ export async function getLeadAttributionDashboard() {
   const organizationId = context.organization?.id;
   if (!organizationId) throw new Error("An active organization is required.");
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_lead_attribution_dashboard", { requested_organization_id: organizationId, requested_days: 90 });
+  const [attribution, website] = await Promise.all([
+    supabase.rpc("get_lead_attribution_dashboard", { requested_organization_id: organizationId, requested_days: 90 }),
+    supabase.rpc("get_website_enquiry_funnel", { requested_organization_id: organizationId }),
+  ]);
+  const { data, error } = attribution;
+  const websiteRows = website.error ? null : (website.data ?? []) as WebsiteFunnelRow[];
   if (error) throw new Error("Unable to load lead attribution. Please try again.");
   const rows = (data ?? []) as unknown as AttributionRpcRow[];
   const byDimension = (dimension: AttributionRpcRow["dimension"]) => rows.filter((row) => row.dimension === dimension).map(mapRow);
   const bySource = byDimension("source");
   const totals = bySource.reduce((summary, row) => ({ leads: summary.leads + row.leads, qualified: summary.qualified + row.qualified, followUpReached: summary.followUpReached + row.followUpReached, siteVisitReached: summary.siteVisitReached + row.siteVisitReached, dealReached: summary.dealReached + row.dealReached, won: summary.won + row.won }), { leads: 0, qualified: 0, followUpReached: 0, siteVisitReached: 0, dealReached: 0, won: 0 });
-  return { cohortStart: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString(), generatedAt: new Date().toISOString(), totals, bySource, byCampaign: byDimension("campaign"), byGeo: byDimension("geo") };
+  return { websiteRows, cohortStart: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString(), generatedAt: new Date().toISOString(), totals, bySource, byCampaign: byDimension("campaign"), byGeo: byDimension("geo") };
 }
