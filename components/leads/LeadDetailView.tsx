@@ -664,6 +664,10 @@ export default function LeadDetailView({
     "INR",
   );
 
+  const websiteBrief = lead.metadata?.capture_route_key === "kavyarpit-web"
+    ? lead.metadata
+    : EMPTY_RECORD;
+
   const budgetMinimum = readNumber(
     leadRecord,
     ["budgetMin", "budget_min"],
@@ -919,10 +923,8 @@ export default function LeadDetailView({
             },
             {
               label: "Unit type",
-              value: readText(leadRecord, [
-                "unitType",
-                "unit_type",
-              ]),
+              value: readText(leadRecord, ["unitType", "unit_type"],
+                readText(websiteBrief, ["configuration"])),
             },
             {
               label: "Bedrooms",
@@ -932,18 +934,14 @@ export default function LeadDetailView({
             },
             {
               label: "Budget",
-              value: formatBudgetRange(
-                budgetMinimum,
-                budgetMaximum,
-                currency,
-              ),
+              value: budgetMinimum === null && budgetMaximum === null
+                ? readText(websiteBrief, ["budget"])
+                : formatBudgetRange(budgetMinimum, budgetMaximum, currency),
             },
             {
               label: "Buying timeline",
-              value: readText(leadRecord, [
-                "buyingTimeline",
-                "buying_timeline",
-              ]),
+              value: readText(leadRecord, ["buyingTimeline", "buying_timeline"],
+                readText(websiteBrief, ["purchase_timeline"])),
             },
             {
               label: "Possession timeline",
