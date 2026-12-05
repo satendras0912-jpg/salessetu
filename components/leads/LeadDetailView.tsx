@@ -878,6 +878,17 @@ export default function LeadDetailView({
         />
       </DetailSection>
 
+      {typeof websiteBrief.directory_registration === "string" && typeof websiteBrief.buyer_question === "string" && (
+        <DetailSection title="Project directory enquiry">
+          <DetailGrid items={[
+            { label: "Project / phase", value: lead.preferredProject },
+            { label: "Location", value: lead.preferredLocation },
+            { label: "RERA registration", value: websiteBrief.directory_registration },
+            { label: "Buyer’s question", value: <span className="whitespace-pre-wrap break-words">{websiteBrief.buyer_question}</span> },
+          ]} />
+        </DetailSection>
+      )}
+
       <DetailSection
         title="Property requirement"
         description="Customer property preference, budget and purchase intent."
