@@ -107,7 +107,7 @@ export default async function SiteVisitWorklistPage({ searchParams }: { searchPa
           <tbody className="divide-y divide-slate-800">{result.visits.map((visit) => {
             const overdue = visit.status !== "completed" && Date.parse(visit.scheduled_start_at) < Date.parse(result.now);
             return <tr key={visit.id} className="bg-slate-900/40">
-              <td className="max-w-sm px-5 py-4"><p className="font-semibold text-white">{visit.title}</p><p className="mt-1 text-slate-400">{[visit.leads.first_name, visit.leads.last_name].filter(Boolean).join(" ") || "Unnamed lead"} · {visit.project_name}</p></td>
+              <td className="max-w-sm px-5 py-4"><p className="font-semibold text-white">{visit.title}</p><p className="mt-1 text-slate-400">{visit.leads.full_name?.trim() || [visit.leads.first_name, visit.leads.last_name].filter(Boolean).join(" ") || "Unnamed lead"} · {visit.project_name}</p></td>
               <td className="whitespace-nowrap px-5 py-4"><time dateTime={visit.scheduled_start_at}>{dateFormat.format(new Date(visit.scheduled_start_at))}</time>{overdue ? <p className="mt-1 text-amber-300">Overdue</p> : null}</td>
               <td className="px-5 py-4"><p className="capitalize text-slate-200">{visit.status.replaceAll("_", " ")}</p><p className="mt-1 capitalize text-slate-400">{visit.confirmation_status.replaceAll("_", " ")}</p></td>
               <td className="px-5 py-4"><p className="text-slate-200">{visit.assigned_agent_name ?? "Unassigned"}</p><p className="mt-1 text-slate-400">{geoQueueLabel(visit.leads.geo_tag, visit.leads.preferred_location, visit.leads.preferred_city)}</p></td>
