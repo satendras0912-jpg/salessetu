@@ -22,6 +22,13 @@ function AttributionTable({ title, rows }: { title: string; rows: AttributionRow
   </section>;
 }
 
+const guideNames: Record<string, string> = {
+  "/blog/preparing-for-a-site-visit": "Site visit checklist · English",
+  "/blog/preparing-for-a-site-visit-hindi": "Site visit checklist · Hinglish",
+  "/blog/ska-calisto-wave-city-cost-sheet": "SKA Calisto cost sheet · English",
+  "/blog/ska-calisto-wave-city-cost-sheet-hindi": "SKA Calisto cost sheet · Hinglish",
+};
+
 export default async function LeadAttributionPage() {
   const result = await getLeadAttributionDashboard();
   const periodStart = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(new Date(result.cohortStart));
@@ -43,6 +50,22 @@ export default async function LeadAttributionPage() {
             <th scope="row" className="break-words px-4 py-3 font-medium text-white">{row.landing_path}</th>
             <td className="px-4 py-3">{row.source_label || "—"}</td><td className="px-4 py-3">{row.medium_label || "—"}</td>
             <td className="px-4 py-3">{row.enquiries}</td><td className="px-4 py-3">{row.requested}</td><td className="px-4 py-3">{row.confirmed}</td><td className="px-4 py-3">{row.completed}</td>
+          </tr>)}</tbody>
+        </table>}
+    </section>
+    <section id="guide-site-visits" aria-labelledby="guide-visits-title" lang="hi" className="overflow-x-auto rounded-2xl border border-slate-800">
+      <div className="border-b border-slate-800 bg-slate-900/70 px-5 py-4">
+        <h2 id="guide-visits-title" className="font-semibold text-white">किस guide से कितनी site visits आईं?</h2>
+        <p className="mt-1 text-sm text-slate-400">पिछले 90 दिनों की हर visit request उस guide के नीचे दिखती है जिससे booking form खोला गया। Confirmed और completed उसी request से जुड़ी visit की मौजूदा स्थिति दिखाते हैं।</p>
+      </div>
+      {result.guideRows === null ? <p className="p-5 text-sm text-amber-200">Guide के आँकड़े लोड नहीं हुए। पेज refresh करके फिर देखें।</p>
+        : result.guideRows.length === 0 ? <p className="p-5 text-sm text-slate-300">पिछले 90 दिनों में कोई website visit request दिखाई नहीं दे रही है।</p>
+        : <table className="w-full text-left text-sm">
+          <caption className="sr-only">Guide के अनुसार website visit requests</caption>
+          <thead className="bg-slate-950/70 text-slate-400"><tr>{["Buyer guide", "Visit माँगी", "Confirmed", "Completed"].map(label => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-800">{result.guideRows.map(row => <tr key={row.guide_path ?? "unattributed"}>
+            <th scope="row" className="break-words px-4 py-3 font-medium text-white">{row.guide_path ? guideNames[row.guide_path] ?? row.guide_path : "Guide दर्ज नहीं"}</th>
+            <td className="px-4 py-3">{row.requested}</td><td className="px-4 py-3">{row.confirmed}</td><td className="px-4 py-3">{row.completed}</td>
           </tr>)}</tbody>
         </table>}
     </section>
