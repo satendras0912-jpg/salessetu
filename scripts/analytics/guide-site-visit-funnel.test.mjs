@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
-const migration = new URL("../../supabase/migrations/20261206130000_guide_site_visit_funnel.sql", import.meta.url);
+const migration = new URL("../../supabase/migrations/20261206132947_guide_site_visit_funnel.sql", import.meta.url);
 const org = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
 const english = "/blog/preparing-for-a-site-visit";
