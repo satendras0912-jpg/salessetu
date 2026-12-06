@@ -23,6 +23,8 @@ function AttributionTable({ title, rows }: { title: string; rows: AttributionRow
 }
 
 const guideNames: Record<string, string> = {
+  "/blog/wave-city-vs-siddharth-vihar": "Wave City vs Siddharth Vihar · English",
+  "/blog/wave-city-vs-siddharth-vihar-hindi": "Wave City vs Siddharth Vihar · Hinglish",
   "/blog/preparing-for-a-site-visit": "Site visit checklist · English",
   "/blog/preparing-for-a-site-visit-hindi": "Site visit checklist · Hinglish",
   "/blog/ska-calisto-wave-city-cost-sheet": "SKA Calisto cost sheet · English",
