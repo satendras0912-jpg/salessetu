@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { login } from "@/app/auth/actions";
 import { createClient } from "@/lib/supabase/server";
+import { customerDemoUserAllowed, getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 export const metadata: Metadata = {
   title: "Login | SalesSetu",
@@ -29,6 +30,7 @@ export default async function LoginPage({
   } = await supabase.auth.getUser();
 
   if (user) {
+    if (!customerDemoUserAllowed(getCustomerDemoConfiguration(), user.app_metadata)) redirect("/unauthorized");
     redirect("/dashboard");
   }
 

@@ -1,0 +1,61 @@
+# Dedicated customer demo workspace
+
+This change provisions a restricted customer-demo tenant in an **isolated staging copy of the existing SalesSetu app**. It does not turn the earlier Sites prototype into a production CRM and does not connect that prototype to customer records.
+
+## Current activation requirement
+
+The connected hosted Supabase account exposes the existing production projects. The previously established private Hostinger VPS staging environment needs its current access and service inventory verified before this setup can be activated there. No production database, production environment variable or main branch has been changed.
+
+A PostgreSQL/PostgREST intake fixture alone is insufficient for app login. Staging must include a working isolated Supabase Auth service and Data API, the current SalesSetu schema and permission RPCs, and RLS. Public Auth registration must be disabled. Keep email, messaging, calling, n8n dispatch workers and production connector credentials out of the demo environment. Preserve the private access arrangement of the existing staging network.
+
+## What is prepared
+
+- One dedicated organization: `SalesSetu Customer Demo`, slug `salessetu-customer-demo`.
+- One synthetic Auth login: `customer-demo@demo.salessetu.invalid`. The operator supplies a unique password through stdin. The script neither emails invitations nor prints the password, key or database connection string.
+- A non-owner `customer_demo` role with an explicit operational permission allowlist. It does not inherit platform/admin, team management, exports, live AI calls, money operations or owner overrides.
+- Ten fictional leads, four internal follow-ups, four visits, two deals, two fictional projects and two inventory units.
+- All sample leads have no phone number, `.invalid` emails, withdrawn communication consent and all do-not-contact flags. No official Kavyarpit assets or customer data are copied.
+- A private app walkthrough at `/dashboard/demo` and a visible sample-data banner.
+- Runtime checks pin the demo app to the expected staging API, block the known production projects and production deployment mode, and restrict the active organization to the trusted Auth `app_metadata` workspace marker.
+- The feature branch returns HTTP 503 until demo staging configuration is supplied. It cannot silently inherit a generic preview's production database settings.
+- Demo API routes and the AI provider factory block outbound dispatch. Password-reset email requests from this demo app are disabled; credentials remain operator-managed.
+
+## Provision in verified staging
+
+1. Verify the staging Auth API and database refer to the same isolated environment. Never use a production key or database URL. The tool requires an exact expected API origin and named staging/demo database; the standard isolated local Supabase port `55322` is also supported.
+2. On the staging operator machine, check out this feature branch, run `npm ci`, and ensure `psql` is available.
+3. Copy `local-staging/customer-demo/input.example.json` to a private file **outside the repository**. Fill its values locally and protect the file's permissions. Do not paste keys or passwords into chat, GitHub, PRs or build logs.
+4. Run the operator command with stdin:
+
+   ```sh
+   node scripts/customer-demo/provision.mjs < /private/path/customer-demo-input.json
+   ```
+
+5. The script first checks the database identity, required schema/permissions and RLS. It then creates the marked staging Auth user, seeds the dedicated tenant in one transaction, signs in using the normal Auth API and verifies visible organizations, the exact permission set, sample leads and cross-tenant lead visibility.
+6. The seed is idempotent and preserves decisions made in an existing demo. It refuses identifier collisions, other tenant memberships, ownership, unexpected assigned roles and a widened demo role. It will not repurpose another account or reset an existing password. If a new Auth user was created but the seed failed, it remains unprovisioned; a retry with the same locally held password can complete setup.
+
+The script creates no SQL migration history entry and exposes no seeding/reset HTTP endpoint. Run it only from the verified private staging operator context.
+
+## Configure the app preview
+
+Set these values on the customer-demo staging deployment only:
+
+```text
+SALESSETU_CUSTOMER_DEMO_MODE=1
+SALESSETU_DEMO_EXPECTED_SUPABASE_URL=<verified staging API origin>
+NEXT_PUBLIC_SUPABASE_URL=<same verified staging API origin>
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<staging publishable key>
+NEXT_PUBLIC_APP_URL=<private staging app origin>
+```
+
+Use the real staging public key; never put an admin/service key in a `NEXT_PUBLIC_` variable. No application admin key is needed for the customer walkthrough. Clear inherited production webhook, dispatch, provider and admin credentials from this deployment; keep production/other preview settings unchanged. Use a branch-specific preview or the existing private Hostinger staging app. Do not make a public deployment or share customer credentials without the owner's approval.
+
+The normal login is `/login`; the guided entry is `/dashboard/demo`. An account must have the trusted `customer_demo=true` and matching workspace ID in Auth `app_metadata`. Editing `user_metadata` cannot grant demo access. The DB membership is non-owner and belongs only to the demo organization; app guards supplement the existing database RLS.
+
+## Verification before handing the demo to customers
+
+Run `npm run check` and `npm run build` with placeholder public configuration for compilation. The isolated PGlite tests use repository table constraints and base RBAC/RLS policies to exercise seeding, idempotence, own-tenant reads, denied cross-tenant reassignment and refusals on unexpected memberships. They are not a claim that the remote staging deployment has been tested.
+
+On the activated staging system, additionally verify login, tenant-switch tampering, follow-up completion, visit check-in/outcomes, deal review, permission refusals, demo API 403s, unconfigured target 503s, session/logout behavior and the current schema's complete RLS/RPC paths. Hosted sign-in and the full current migration stack must pass before any customer URL is described as ready.
+
+To revoke a customer's demo access, suspend the demo membership using the staging operator account and revoke the user's Auth sessions. An existing demo password is never silently reset by the provisioner. Production promotion or public sharing is a separate owner decision.

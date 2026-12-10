@@ -1,4 +1,5 @@
 import "server-only";
+import { getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 import { BlandAiProviderAdapter } from "./bland";
 
@@ -62,6 +63,9 @@ export function resolveAiCallSecret(
 export function createAiCallProvider(
   input: CreateAiCallProviderInput,
 ): AiCallProviderAdapter {
+  if (getCustomerDemoConfiguration()) {
+    throw new AiCallProviderConfigurationError("Live AI calls are disabled in the customer demo.");
+  }
   const providerCode =
     input.providerCode
       .trim()

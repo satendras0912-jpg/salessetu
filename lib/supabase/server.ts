@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 function getSupabaseConfig() {
+  getCustomerDemoConfiguration();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
   const key =

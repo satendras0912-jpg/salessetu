@@ -1,0 +1,10 @@
+{
+  "environment": "staging",
+  "supabaseUrl": "https://staging-api.example.invalid",
+  "expectedSupabaseOrigin": "https://staging-api.example.invalid",
+  "databaseUrl": "postgresql://staging_operator:REPLACE_LOCALLY@127.0.0.1:55432/salessetu_staging",
+  "expectedDatabaseName": "salessetu_staging",
+  "serviceKey": "REPLACE_WITH_STAGING_ONLY_ADMIN_KEY",
+  "publishableKey": "REPLACE_WITH_STAGING_ONLY_PUBLISHABLE_KEY",
+  "password": "REPLACE_WITH_A_UNIQUE_LONG_DEMO_PASSWORD"
+}

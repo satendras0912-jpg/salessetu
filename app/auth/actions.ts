@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
+import { customerDemoUserAllowed, getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 function getApplicationUrl() {
   const configuredUrl =
@@ -51,7 +52,7 @@ export async function login(formData: FormData) {
 
   const supabase = await createClient();
 
-  const { error } =
+  const { data, error } =
     await supabase.auth.signInWithPassword({
       email,
       password,
@@ -62,6 +63,10 @@ export async function login(formData: FormData) {
       "/auth-error?reason=invalid-login",
     );
   }
+  if (!data.user || !customerDemoUserAllowed(getCustomerDemoConfiguration(), data.user.app_metadata)) {
+    await supabase.auth.signOut();
+    redirect("/auth-error?reason=invalid-login");
+  }
 
   revalidatePath("/", "layout");
   redirect("/dashboard");
@@ -70,6 +75,7 @@ export async function login(formData: FormData) {
 export async function requestPasswordReset(
   formData: FormData,
 ) {
+  if (getCustomerDemoConfiguration()) redirect("/forgot-password?error=request-failed");
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();
