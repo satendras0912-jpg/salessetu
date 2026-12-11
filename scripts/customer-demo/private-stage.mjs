@@ -142,7 +142,9 @@ export async function preparePrivateStage() {
   for (const item of manifest) await fs.copyFile(join(sourceMigrations,item.source), join(migrations,item.staged));
   await cli(['migration','up']);
   if (Number(await sql('select count(*) from supabase_migrations.schema_migrations;')) !== manifest.length) throw new Error('Full migration replay count did not match.');
-  await sql("update cron.job set active=false; update public.ai_call_dispatch_scheduler_settings set enabled=false,endpoint_url='https://disabled.demo.salessetu.invalid';");
+  // Supabase's postgres role cannot update cron.job directly. Use pg_cron's
+  // owner-aware API rather than broadening table grants or using a superuser.
+  await sql("select cron.alter_job(jobid,active:=false) from cron.job where active; update public.ai_call_dispatch_scheduler_settings set enabled=false,endpoint_url='https://disabled.demo.salessetu.invalid';");
   // Remove historical display/email labels from the synthetic bootstrap fixture.
   await sql("update auth.users set email='bootstrap@demo.salessetu.invalid',encrypted_password='',banned_until='infinity' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.profiles set first_name='Demo',last_name='Bootstrap',display_name='Demo Bootstrap' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.organizations set email='bootstrap@demo.salessetu.invalid',metadata=metadata-'platform_owner_email' where id='955b8449-5c16-4eeb-a778-e2cd95f44ca7';");
   const status = JSON.parse(await cli(['status','--output','json']));
