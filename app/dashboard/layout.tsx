@@ -4,6 +4,8 @@ import DashboardShell from "@/components/dashboard/DashboardShell";
 import type { DashboardNotification } from "@/components/dashboard/NotificationInbox";
 import { requirePermissionAccess } from "@/lib/auth/access-control";
 import { createClient } from "@/lib/supabase/server";
+import CustomerDemoBanner from "@/components/dashboard/CustomerDemoBanner";
+import { getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 type DashboardLayoutProps = {
   children: ReactNode;
@@ -75,6 +77,7 @@ export default async function DashboardLayout({
       availableOrganizations={context.availableOrganizations}
       notifications={notifications}
     >
+      {getCustomerDemoConfiguration() ? <CustomerDemoBanner /> : null}
       {children}
     </DashboardShell>
   );

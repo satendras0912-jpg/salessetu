@@ -1,10 +1,12 @@
 import "server-only";
+import { getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 import {
   createClient as createSupabaseClient,
 } from "@supabase/supabase-js";
 
 function getAdminSupabaseConfig() {
+  getCustomerDemoConfiguration();
   const url =
     process.env.NEXT_PUBLIC_SUPABASE_URL;
 

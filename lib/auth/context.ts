@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
+import { customerDemoUserAllowed, getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 export type SalesSetuProfile = {
   id: string;
@@ -63,6 +64,8 @@ export async function getCurrentUserContext() {
   if (userError || !user) {
     redirect("/login");
   }
+  const demo = getCustomerDemoConfiguration();
+  if (!customerDemoUserAllowed(demo, user.app_metadata)) redirect("/unauthorized");
 
   const [
     profileResponse,
@@ -113,6 +116,7 @@ export async function getCurrentUserContext() {
       )
       .eq("user_id", user.id)
       .eq("membership_status", "active")
+      .match(demo ? { organization_id: demo.organizationId } : {})
       .order("created_at", {
         ascending: true,
       })

@@ -138,8 +138,14 @@ export function normalizeDealTimestamp(
     return null;
   }
 
-  const parsedValue =
-    new Date(normalizedValue);
+  // Deal forms display Asia/Kolkata wall time. A datetime-local value has
+  // no offset, so interpreting it in the server timezone shifts the action.
+  // Explicitly zoned API timestamps retain their original instant.
+  const isLocalDateTime =
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.test(normalizedValue);
+  const parsedValue = new Date(
+    isLocalDateTime ? `${normalizedValue}+05:30` : normalizedValue,
+  );
 
   if (
     Number.isNaN(
@@ -148,6 +154,14 @@ export function normalizeDealTimestamp(
   ) {
     return null;
   }
+
+  // Date permits calendar rollover, such as 30 February. Reject it rather
+  // than silently scheduling a different day.
+  if (
+    isLocalDateTime &&
+    new Date(parsedValue.getTime() + 330 * 60_000)
+      .toISOString().slice(0, 16) !== normalizedValue.slice(0, 16)
+  ) return null;
 
   return parsedValue.toISOString();
 }

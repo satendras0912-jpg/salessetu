@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 
 import { createClient } from "@/lib/supabase/server";
+import { customerDemoUserAllowed, getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 export const ACTIVE_ORGANIZATION_COOKIE =
   "salessetu_active_organization_id";
@@ -61,6 +62,9 @@ async function loadCurrentUserContext(): Promise<CurrentUserContext | null> {
     return null;
   }
 
+  const demo = getCustomerDemoConfiguration();
+  if (!customerDemoUserAllowed(demo, user.app_metadata)) return null;
+
   const { data: memberships, error: membershipError } = await supabase
     .from("organization_members")
     .select(
@@ -82,7 +86,9 @@ async function loadCurrentUserContext(): Promise<CurrentUserContext | null> {
     );
   }
 
-  const activeMemberships = memberships ?? [];
+  const activeMemberships = (memberships ?? []).filter(
+    (membership) => !demo || membership.organization_id === demo.organizationId,
+  );
   const firstMembership = activeMemberships[0];
 
   if (!firstMembership) {
