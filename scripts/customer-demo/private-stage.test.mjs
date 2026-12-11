@@ -7,9 +7,10 @@ test('operator child commands cannot inherit production credentials or deploymen
 });
 
 test('private staging rejects public bindings, unrelated services, and non-isolated networks',()=>{
-  const network={Name:NETWORK,Internal:true,Options:{'com.docker.network.bridge.host_binding_ipv4':'127.0.0.1'},Labels:{'com.salessetu.purpose':PROJECT},Containers:{a:{Name:`supabase_db_${PROJECT}`}}};
+  const network={Name:NETWORK,Driver:'bridge',Internal:false,Options:{'com.docker.network.bridge.host_binding_ipv4':'127.0.0.1'},Labels:{'com.salessetu.purpose':PROJECT},Containers:{a:{Name:`supabase_db_${PROJECT}`}}};
   assert.doesNotThrow(()=>assertPrivateNetwork(network));
-  assert.throws(()=>assertPrivateNetwork({...network,Internal:false}));
+  assert.throws(()=>assertPrivateNetwork({...network,Driver:'host'}));
+  assert.throws(()=>assertPrivateNetwork({...network,Options:{...network.Options,'com.docker.network.bridge.gateway_mode_ipv4':'routed'}}));
   assert.throws(()=>assertPrivateNetwork({...network,Options:{}}));
   assert.throws(()=>assertPrivateNetwork({...network,Containers:{a:{Name:'production'}}}));
   const container={Name:`/supabase_db_${PROJECT}`,HostConfig:{NetworkMode:NETWORK},NetworkSettings:{Ports:{'5432/tcp':[{HostIp:'127.0.0.1',HostPort:'55322'}]}}};

@@ -10,7 +10,7 @@ A PostgreSQL/PostgREST intake fixture alone is insufficient for app login. Stagi
 
 ## Private operator preparation on Hostinger
 
-`scripts/customer-demo/private-stage.mjs` prepares a separate **loopback-only test runtime**, using pinned Supabase CLI 3.2.0, a separate internal Docker network, and a private directory at `/opt/salessetu-customer-demo`. It never links a hosted project or starts public services. A local CLI stack is intended for operator testing, not internet deployment.
+`scripts/customer-demo/private-stage.mjs` prepares a separate **loopback-only test runtime**, using pinned Supabase CLI 3.2.0, a separate Docker bridge with 127.0.0.1 port bindings, and a private directory at `/opt/salessetu-customer-demo`. It requires Docker 28+ and refuses routed gateways or trusted external interfaces. It never links a hosted project or starts public services. A local CLI stack is intended for operator testing, not internet deployment.
 
 The operator must clone this feature branch into `/opt/salessetu-customer-demo/source`, with the parent directory root-owned and mode 700. With Node.js 20+ and Docker already installed, run:
 
@@ -19,7 +19,7 @@ npm ci
 SALESSETU_PREPARE_PRIVATE_DEMO=1 node scripts/customer-demo/private-stage.mjs
 ```
 
-It checks resource headroom, isolates Docker port bindings to 127.0.0.1, replays all repository migrations with the established disposable dependency manifest, disables the synthetic historical founder account, provisions and verifies the restricted demo login, builds the app with isolated configuration, and starts a new resource-limited transient `salessetu-customer-demo` systemd unit bound to 127.0.0.1:55300. It creates no paid resources and does not modify or restart existing services. SMTP/SMS, public signup, anonymous sign-in, Storage, Realtime and dispatch workers remain disabled. Source migration files are unchanged.
+It checks resource headroom, isolates Docker port bindings to 127.0.0.1, replays all repository migrations with the established disposable dependency manifest, disables the synthetic historical founder account and all staging cron jobs, provisions and verifies the restricted demo login, builds the app with isolated configuration, and starts a new resource-limited transient `salessetu-customer-demo` systemd unit bound to 127.0.0.1:55300. It creates no paid resources and does not modify or restart existing services. SMTP/SMS, public signup, anonymous sign-in, Storage, Realtime and dispatch workers remain disabled. Source migration files are unchanged.
 
 Local operator credentials, runtime identity, app environment and failure logs stay in root-only files outside git. The script prints verification summaries, never passwords or API keys. It refuses different existing runtime/configuration identities or an existing app unit instead of resetting/restarting them. Its generated historical founder fixture cannot sign in.
 

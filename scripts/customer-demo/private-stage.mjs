@@ -7,7 +7,7 @@ import { provisionCustomerDemo } from './provision.mjs';
 
 export const STAGE_ROOT = '/opt/salessetu-customer-demo';
 export const PROJECT = 'salessetu-customer-demo-private';
-export const NETWORK = 'salessetu-customer-demo-private';
+export const NETWORK = 'salessetu-customer-demo-loopback';
 export const CLI_VERSION = '3.2.0';
 const CONTAINER = `supabase_db_${PROJECT}`;
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -20,8 +20,10 @@ export function operatorEnvironment(env = process.env) {
 }
 
 export function assertPrivateNetwork(network) {
-  if (network.Name !== NETWORK || network.Internal !== true ||
+  if (network.Name !== NETWORK || network.Driver !== 'bridge' || network.Internal !== false ||
       network.Options?.['com.docker.network.bridge.host_binding_ipv4'] !== '127.0.0.1' ||
+      ![undefined,'nat'].includes(network.Options?.['com.docker.network.bridge.gateway_mode_ipv4']) ||
+      network.Options?.['com.docker.network.bridge.trusted_host_interfaces'] ||
       network.Labels?.['com.salessetu.purpose'] !== PROJECT ||
       Object.values(network.Containers || {}).some(item => !item.Name.endsWith(`_${PROJECT}`))) {
     throw new Error('Refusing an unverified private Docker network.');
@@ -109,7 +111,11 @@ export async function preparePrivateStage() {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 
   const knownNetworks = (await command('docker',['network','ls','--format','{{.Name}}'])).split('\n');
-  if (!knownNetworks.includes(NETWORK)) await command('docker',['network','create','--internal','--label',`com.salessetu.purpose=${PROJECT}`,'--opt','com.docker.network.bridge.host_binding_ipv4=127.0.0.1',NETWORK]);
+  const dockerVersion = await command('docker',['version','--format','{{.Server.Version}}']);
+  if (Number(dockerVersion.split('.')[0]) < 28) throw new Error('Docker 28+ is required for safe loopback port publishing; existing Docker was not upgraded.');
+  // Docker internal networks cannot provide the CLI's host-port health checks
+  // on this host. Use Supabase's documented localhost-bound bridge approach.
+  if (!knownNetworks.includes(NETWORK)) await command('docker',['network','create','--driver','bridge','--label',`com.salessetu.purpose=${PROJECT}`,'--opt','com.docker.network.bridge.host_binding_ipv4=127.0.0.1',NETWORK]);
   const network = JSON.parse(await command('docker',['network','inspect',NETWORK]))[0];
   assertPrivateNetwork(network);
   const previousNames = (await command('docker',['ps','-a','--format','{{.Names}}'])).split('\n').filter(name=>name.endsWith(`_${PROJECT}`));
@@ -136,6 +142,7 @@ export async function preparePrivateStage() {
   for (const item of manifest) await fs.copyFile(join(sourceMigrations,item.source), join(migrations,item.staged));
   await cli(['migration','up']);
   if (Number(await sql('select count(*) from supabase_migrations.schema_migrations;')) !== manifest.length) throw new Error('Full migration replay count did not match.');
+  await sql("update cron.job set active=false; update public.ai_call_dispatch_scheduler_settings set enabled=false,endpoint_url='https://disabled.demo.salessetu.invalid';");
   // Remove historical display/email labels from the synthetic bootstrap fixture.
   await sql("update auth.users set email='bootstrap@demo.salessetu.invalid',encrypted_password='',banned_until='infinity' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.profiles set first_name='Demo',last_name='Bootstrap',display_name='Demo Bootstrap' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.organizations set email='bootstrap@demo.salessetu.invalid',metadata=metadata-'platform_owner_email' where id='955b8449-5c16-4eeb-a778-e2cd95f44ca7';");
   const status = JSON.parse(await cli(['status','--output','json']));
