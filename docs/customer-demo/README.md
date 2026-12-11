@@ -35,6 +35,7 @@ Access is only from the VPS itself or an owner-established SSH tunnel forwarding
 - One synthetic Auth login: `customer-demo@demo.salessetu.invalid`. The operator supplies a unique password through stdin. The script neither emails invitations nor prints the password, key or database connection string.
 - A non-owner `customer_demo` role with an explicit operational permission allowlist. It does not inherit platform/admin, team management, exports, live AI calls, money operations or owner overrides.
 - Ten fictional leads, four internal follow-ups, four visits, two deals, two fictional projects and two inventory units.
+- Operational follow-ups and visits reference approved sample leads and run through the existing manual-validation triggers. New enquiries remain available for triage; the demo does not grant owner overrides or bypass validation gates.
 - All sample leads have no phone number, `.invalid` emails, withdrawn communication consent and all do-not-contact flags. No official Kavyarpit assets or customer data are copied.
 - A private app walkthrough at `/dashboard/demo` and a visible sample-data banner.
 - Runtime checks pin the demo app to the expected staging API, block the known production projects and production deployment mode, and restrict the active organization to the trusted Auth `app_metadata` workspace marker.

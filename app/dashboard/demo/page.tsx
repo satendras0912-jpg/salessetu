@@ -7,7 +7,7 @@ export const metadata = { title: "Customer Demo | SalesSetu", robots: { index: f
 export const dynamic = "force-dynamic";
 
 const steps = [
-  { title: "Understand the buyer", description: "Open Demo Arjun Mehta. Review requirement, budget, qualification and the activity timeline.", href: "/dashboard/leads", label: "Explore sample leads" },
+  { title: "Understand the buyer", description: "Open Demo Vikram Sethi. Review requirement, budget, qualification and the activity timeline. New sample enquiries are also available for triage.", href: "/dashboard/leads", label: "Explore sample leads" },
   { title: "Keep the next action clear", description: "Complete a sample follow-up with an outcome note, then schedule the next conversation.", href: "/dashboard/follow-ups", label: "Open follow-ups" },
   { title: "Coordinate a family visit", description: "Open a scheduled sample visit, check in and record the buyer’s response using the real operational controls.", href: "/dashboard/site-visits", label: "Open site visits" },
   { title: "Review the opportunity", description: "Inspect a sample deal, its offer and status history. Commercial approvals and booking confirmation remain presenter-controlled.", href: "/dashboard/deals", label: "Open deal room" },

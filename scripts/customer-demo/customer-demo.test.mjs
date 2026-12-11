@@ -54,6 +54,16 @@ async function fixture(){
   await db.exec(table(inventory,'inventory_units'));
   await db.exec(table(source('012_assignment_engine.sql'),'assignment_agent_profiles'));
   await db.exec(table(source('20261101160000_manual_lead_validation_queue.sql'),'lead_manual_validation_reviews'));
+  const manualGate=source('20261101210000_owner_manual_validation_overrides.sql');
+  await db.exec(table(manualGate,'lead_manual_validation_overrides'));
+  for(const name of ['assert_manual_validation_sales_access','enforce_manual_validation_follow_up_gate','enforce_manual_validation_site_visit_gate']) {
+    const sql=manualGate.match(new RegExp('create or replace function public\\.'+name+'\\([\\s\\S]*?\\n\\$\\$;'));
+    assert.ok(sql,`Manual validation function missing: ${name}`);await db.exec(sql[0]);
+  }
+  for(const name of ['follow_up_tasks_manual_validation_gate','site_visits_manual_validation_gate']) {
+    const sql=manualGate.match(new RegExp('create trigger '+name+'[\\s\\S]*?;'));
+    assert.ok(sql,`Manual validation trigger missing: ${name}`);await db.exec(sql[0]);
+  }
   const deals=source('045_DealOS_Foundation.sql');await db.exec(deals.match(/create type public\.deal_status as enum \([\s\S]*?\);/)[0]);await db.exec(table(deals,'deals'));
   await db.exec(source('20261103230000_gated_deal_conversion.sql'));
   // Load the actual migration catalogue rather than inventing every permission
@@ -87,6 +97,7 @@ test('synthetic seed uses repository constraints, is idempotent and preserves an
     assert.equal((await db.query('select count(*)::int as n from leads')).rows[0].n,10);
     assert.equal((await db.query('select count(*)::int as n from site_visits')).rows[0].n,4);
     assert.equal((await db.query('select count(*)::int as n from deals')).rows[0].n,2);
+    await assert.rejects(db.query("insert into follow_up_tasks(organization_id,lead_id,title,follow_up_type,due_at,assigned_to,created_by) values($1,$2,'Unvalidated sample task','general',now(),$3,$3)",[DEMO_ORG,fixtureId(100),userId]),/blocked by manual validation/);
     assert.equal((await db.query('select is_owner from organization_members where user_id=$1',[userId])).rows[0].is_owner,false);
     assert.equal((await db.query('select count(*)::int as n from role_permissions where role_id=$1',[fixtureId(2)])).rows[0].n,DEMO_PERMISSIONS.length);
     assert.equal((await db.query('select count(*)::int as n from leads where phone is not null or not do_not_call or not do_not_email or not do_not_whatsapp')).rows[0].n,0);
