@@ -56,8 +56,13 @@ export default function VisualDemoDashboard({ data }: { data: DemoVisualData }) 
         <div className="lg:col-span-2"><h2 className="text-2xl font-semibold">One buyer. A connected sales journey.</h2><p className="mt-2 text-base text-slate-300">Start with Demo Vikram Sethi, or use another fictional buyer to explore a different decision.</p></div>
         {walkthrough.map(([title, description, href, action]) => <article className={panel} key={href}><h3 className="text-xl font-semibold">{title}</h3><p className="mt-3 text-base leading-7 text-slate-300">{description}</p><Link href={href} className="mt-5 inline-flex rounded-xl border border-cyan-500/40 px-4 py-2.5 text-sm font-medium text-cyan-200 hover:bg-cyan-400/10">{action}</Link></article>)}
       </div> : <>
-        <div className="flex flex-wrap items-center gap-2" aria-label="Buyer location filter">
-          {[['all', 'All locations'], ...locations.map(value => [value, value])].map(([key, title]) => <button key={key} type="button" aria-pressed={location === key} onClick={() => { setLocation(key); setStage("all"); }} className={`rounded-full border px-4 py-2 text-sm ${location === key ? "border-cyan-300 bg-cyan-400/10 text-cyan-200" : "border-slate-700 text-slate-300 hover:border-slate-500"}`}>{title}</button>)}
+        <div className="relative w-fit max-w-full">
+          <label htmlFor="demo-location" className="sr-only">Location</label>
+          <select id="demo-location" value={location} onChange={event => { setLocation(event.target.value); setStage("all"); }} className="max-w-full appearance-none rounded-full border border-cyan-300/70 bg-slate-900 py-2.5 pl-4 pr-11 text-base text-cyan-200 outline-none transition hover:border-cyan-300 focus-visible:ring-2 focus-visible:ring-cyan-300">
+            <option value="all">All locations</option>
+            {locations.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-cyan-200"><path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Sales summary">
           {[
