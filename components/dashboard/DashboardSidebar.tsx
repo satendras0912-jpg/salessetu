@@ -201,6 +201,7 @@ function isNavigationItemActive(
   pathname: string,
   item: NavigationItem,
 ): boolean {
+  if (item.href === "/dashboard" && pathname === "/dashboard/demo") return true;
   if (item.exact) {
     return pathname === item.href;
   }

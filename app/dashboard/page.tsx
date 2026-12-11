@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import DashboardModules from "@/components/dashboard/DashboardModules";
 import { requirePermissionAccess } from "@/lib/auth/access-control";
+import { getCustomerDemoConfiguration } from "@/lib/demo/customer-demo";
 
 function extractCodesFromCollection(
   collection: unknown,
@@ -78,6 +80,7 @@ function extractPermissionCodes(
 }
 
 export default async function DashboardPage() {
+  if (getCustomerDemoConfiguration()) redirect("/dashboard/demo");
   const { context, permissions } =
     await requirePermissionAccess({
       allOf: ["dashboard.view"],
