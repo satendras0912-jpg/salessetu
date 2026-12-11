@@ -2,6 +2,11 @@ import Link from "next/link";
 
 import DashboardModules from "@/components/dashboard/DashboardModules";
 import { requirePermissionAccess } from "@/lib/auth/access-control";
+import VisualSalesDashboard from "@/components/dashboard/VisualSalesDashboard";
+import { getSalesDashboardSnapshot } from "@/lib/analytics/sales-dashboard-service";
+import { canViewSalesDashboard } from "@/lib/analytics/sales-dashboard-model";
+
+export const dynamic = "force-dynamic";
 
 function extractCodesFromCollection(
   collection: unknown,
@@ -78,6 +83,27 @@ function extractPermissionCodes(
 }
 
 export default async function DashboardPage() {
+  const { context, permissions } = await requirePermissionAccess({ allOf: ["dashboard.view"] });
+  if (!canViewSalesDashboard(permissions.codes, Boolean(context.membership?.isOwner))) {
+    return <PlatformDashboard />;
+  }
+  const snapshot = await getSalesDashboardSnapshot();
+  if (snapshot.status === "ready") {
+    return <VisualSalesDashboard data={snapshot.data} organizationName={context.organization?.name ?? "SalesSetu Workspace"} />;
+  }
+  return (
+    <div className="space-y-6">
+      <div role="alert" className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5 text-base leading-7 text-amber-100">
+        {snapshot.status === "limited"
+          ? "This workspace has more than 5,000 visible records in a dashboard category. Open the operational worklists below for the full dataset."
+          : "The sales charts could not be loaded. Refresh to retry, or use the operational worklists below."}
+      </div>
+      <PlatformDashboard />
+    </div>
+  );
+}
+
+async function PlatformDashboard() {
   const { context, permissions } =
     await requirePermissionAccess({
       allOf: ["dashboard.view"],
