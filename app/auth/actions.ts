@@ -63,13 +63,14 @@ export async function login(formData: FormData) {
       "/auth-error?reason=invalid-login",
     );
   }
-  if (!data.user || !customerDemoUserAllowed(getCustomerDemoConfiguration(), data.user.app_metadata)) {
+  const demoConfiguration = getCustomerDemoConfiguration();
+  if (!data.user || !customerDemoUserAllowed(demoConfiguration, data.user.app_metadata)) {
     await supabase.auth.signOut();
     redirect("/auth-error?reason=invalid-login");
   }
 
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect(demoConfiguration ? "/dashboard/demo" : "/dashboard");
 }
 
 export async function requestPasswordReset(

@@ -30,8 +30,9 @@ export default async function LoginPage({
   } = await supabase.auth.getUser();
 
   if (user) {
-    if (!customerDemoUserAllowed(getCustomerDemoConfiguration(), user.app_metadata)) redirect("/unauthorized");
-    redirect("/dashboard");
+    const demoConfiguration = getCustomerDemoConfiguration();
+    if (!customerDemoUserAllowed(demoConfiguration, user.app_metadata)) redirect("/unauthorized");
+    redirect(demoConfiguration ? "/dashboard/demo" : "/dashboard");
   }
 
   const { status } = await searchParams;

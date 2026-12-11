@@ -2,7 +2,17 @@
 
 This change provisions a restricted customer-demo tenant in an **isolated staging copy of the existing SalesSetu app**. It does not turn the earlier Sites prototype into a production CRM and does not connect that prototype to customer records.
 
-## Current activation requirement
+## Private activation and browser verification
+
+On 11 December 2026 the isolated VPS runtime successfully replayed all 108 migrations, verified normal Auth login, the exact 31 permissions and tenant isolation, built the app and started it on server loopback. Eleven authenticated HTTP smoke checks passed, including denied owner reservation access, ignored tenant-cookie tampering and blocked live AI dispatch.
+
+The owner established the SSH tunnel and signed in using the dedicated demo login. Browser verification then completed a fictional follow-up with an outcome, scheduled the next task for 12 December at 11:00 IST, assigned the buyer to Demo Sales Advisor, created a sample visit, recorded check-in and check-out, completed it with an outcome, and moved the lead to negotiation. Reload preserved these decisions. A sample deal next step, probability and proposed buyer offer were also saved; inventory and attribution totals rendered. These changes are sample decisions in the demo tenant and are preserved by provisioning.
+
+Browser QA identified a deal-form timezone shift: a 16:00 wall time was interpreted in the UTC server timezone and displayed as 21:30 IST. Bare deal-form timestamps now explicitly use IST, while already zoned timestamps retain their instant; regression checks cover different server timezones, midnight and invalid dates. Demo login also opens the buyer walkthrough directly instead of the technical platform overview. Production remains unchanged until separate review and deployment.
+
+The app systemd unit is transient and must be restarted by the operator after a VPS reboot. The URL requires the owner's tunnel and is not externally shareable. Logout/re-login QA and a separately approved private customer-access arrangement remain before external customer handoff.
+
+## Isolation baseline
 
 The connected hosted Supabase account exposes the existing production projects. On 11 December 2026, read-only checks on Hostinger VPS 1686739 found the KR website, KR consultation QA Postgres/PostgREST/n8n, production n8n and WAHA containers. `docker compose ls --all`, all container names/images, and a directory lookup under `/opt`, `/srv`, `/root` through depth 5 found no complete SalesSetu staging runtime. The KR consultation fixture has no Supabase Auth service and must not be treated as a working app-demo backend. No production database, production environment variable or main branch has been changed.
 
