@@ -28,6 +28,7 @@ test("a guide receives credit for its own timed requests and their visible outco
     `);
     await db.exec(await readFile(migration, "utf8"));
     await db.exec(await readFile(new URL("../../supabase/migrations/20261211022852_siddharth_vihar_area_guide_attribution.sql", import.meta.url), "utf8"));
+    await db.exec(await readFile(new URL("../../supabase/migrations/20261211040000_wave_city_area_guide_attribution.sql", import.meta.url), "utf8"));
 
     async function lead(id, guide, overrides = {}) {
       const metadata = { capture_route_key: "kavyarpit-web", request_kind: "website_site_visit",
@@ -48,6 +49,8 @@ test("a guide receives credit for its own timed requests and their visible outco
     await lead(11, hindi, { capture_intake_id: "" });
     await lead(12, hindi);
     const area = "/locations/siddharth-vihar";
+    const wave = "/locations/wave-city";
+    await lead(16, wave);
     await lead(13, area);
     await lead(14, area + "/sg-nakshatra");
     await lead(15, area + "?contact=omit");
@@ -66,6 +69,7 @@ test("a guide receives credit for its own timed requests and their visible outco
     await visit(3, "3", "completed", "confirmed", false);
     await visit(3, "3", "completed", "confirmed", true, other);
     await visit(4, "4", "completed", "confirmed");
+    await visit(16, "16", "draft", "pending");
     await visit(13, "13", "completed", "confirmed");
     await db.exec("update site_visits set deleted_at=now() where lead_id=4");
     await db.exec("set role authenticated");
@@ -73,7 +77,7 @@ test("a guide receives credit for its own timed requests and their visible outco
 
     const read = async organization => (await db.query("select * from get_guide_site_visit_funnel($1)", [organization])).rows;
     const metrics = rows => rows.map(r => [r.guide_path, Number(r.requested), Number(r.confirmed), Number(r.completed)]);
-    assert.deepEqual(metrics(await read(org)), [[hindi, 2, 1, 1], [english, 1, 1, 0], [area, 1, 1, 1], [null, 4, 0, 0]]);
+    assert.deepEqual(metrics(await read(org)), [[hindi, 2, 1, 1], [english, 1, 1, 0], [area, 1, 1, 1], [wave, 1, 0, 0], [null, 4, 0, 0]]);
     assert.deepEqual(await read(other), []);
     for (const permission of ["dashboard.view", "leads.view", "site_visits.view"]) {
       await db.query("select set_config('test.denied',$1,false)", [permission]);

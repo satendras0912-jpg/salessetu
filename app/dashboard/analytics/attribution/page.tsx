@@ -23,6 +23,7 @@ function AttributionTable({ title, rows }: { title: string; rows: AttributionRow
 }
 
 const guideNames: Record<string, string> = {
+  "/locations/wave-city": "Wave City area guide · Hinglish",
   "/locations/siddharth-vihar": "Siddharth Vihar area guide · Hinglish",
   "/blog/shri-radha-sky-park-phase-2-rera-guide": "Shri Radha Sky Park Phase-2 RERA guide · Hinglish",
   "/blog/wave-city-vs-siddharth-vihar": "Wave City vs Siddharth Vihar · English",
