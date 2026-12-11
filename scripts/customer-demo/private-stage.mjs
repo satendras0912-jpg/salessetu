@@ -11,7 +11,7 @@ export const NETWORK = 'salessetu-customer-demo-loopback';
 export const CLI_VERSION = '3.2.0';
 const CONTAINER = `supabase_db_${PROJECT}`;
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const excluded = 'realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor';
+const excluded = 'realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor';
 
 // No hosted access token, production application configuration, provider key,
 // database URL, or shell startup file is inherited by the operator commands.

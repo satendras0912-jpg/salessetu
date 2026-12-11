@@ -45,7 +45,9 @@ enabled = false
 enabled = false
 
 [storage]
-enabled = false
+# Required by the existing document-vault migrations. No public buckets or
+# demo upload route/permission is introduced; the gateway remains loopback-only.
+enabled = true
 
 [studio]
 enabled = false
