@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { provisionCustomerDemo } from './provision.mjs';
-import { stagingApplicationPermissionsSQL } from './contract.mjs';
+import { stagingApplicationPermissionsSQL, sqlLiteral } from './contract.mjs';
 
 export const STAGE_ROOT = '/opt/salessetu-customer-demo';
 export const PROJECT = 'salessetu-customer-demo-private';
@@ -13,6 +13,26 @@ export const CLI_VERSION = '3.2.0';
 const CONTAINER = `supabase_db_${PROJECT}`;
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const excluded = 'realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor';
+
+/** Historical replay uses a SQL-only placeholder, not a real login. GoTrue
+ * requires finite timestamps and empty token strings rather than SQL NULLs. */
+export function disabledBootstrapAuthSQL(expectedDatabaseName) {
+  return `do $fixture$ declare field record;
+    fixture_id constant uuid := '5eec53aa-d4c3-4baf-b31e-dd4c072dde0b';
+  begin
+    if current_database() <> ${sqlLiteral(expectedDatabaseName)} then raise exception 'Staging database identity mismatch'; end if;
+    if not exists(select 1 from auth.users where id=fixture_id and encrypted_password='') then
+      raise exception 'Refusing to change a non-synthetic bootstrap credential';
+    end if;
+    update auth.users set banned_until='2100-01-01T00:00:00Z' where id=fixture_id;
+    for field in select column_name from information_schema.columns
+      where table_schema='auth' and table_name='users'
+        and data_type in ('text','character varying') and column_name <> 'phone'
+    loop
+      execute format('update auth.users set %1$I=coalesce(%1$I,%2$L) where id=$1',field.column_name,'') using fixture_id;
+    end loop;
+  end $fixture$;`;
+}
 
 // No hosted access token, production application configuration, provider key,
 // database URL, or shell startup file is inherited by the operator commands.
@@ -134,12 +154,12 @@ export async function preparePrivateStage() {
   await cli(['start','--exclude',excluded]);
   try { await checkBindings(); } catch (error) { await cli(['stop']); throw error; }
   // Reuse the established replay fixture, with its known password removed and
-  // sign-in permanently banned. These IDs satisfy historical migrations only.
+  // sign-in disabled. These IDs satisfy historical migrations only.
   const replay = await fs.readFile(join(sourceRoot,'local-staging/scripts/replay-all-migrations-ci.sh'),'utf8');
   const bootstrap = replay.match(/<<'SQL'\n([\s\S]*?)\nSQL/)?.[1];
   if (!bootstrap) throw new Error('Historical staging bootstrap fixture was not found.');
   await sql(bootstrap.replace(/'\$2a\$10\$[^']+'/g,"''"));
-  await sql("update auth.users set encrypted_password='',banned_until='infinity' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b';");
+  await sql(disabledBootstrapAuthSQL('postgres'));
   for (const item of manifest) await fs.copyFile(join(sourceMigrations,item.source), join(migrations,item.staged));
   await cli(['migration','up']);
   if (Number(await sql('select count(*) from supabase_migrations.schema_migrations;')) !== manifest.length) throw new Error('Full migration replay count did not match.');
@@ -148,7 +168,7 @@ export async function preparePrivateStage() {
   await sql("select cron.alter_job(jobid,active:=false) from cron.job where active; update public.ai_call_dispatch_scheduler_settings set enabled=false,endpoint_url='https://disabled.demo.salessetu.invalid';");
   await sql(stagingApplicationPermissionsSQL('postgres'));
   // Remove historical display/email labels from the synthetic bootstrap fixture.
-  await sql("update auth.users set email='bootstrap@demo.salessetu.invalid',encrypted_password='',banned_until='infinity' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.profiles set first_name='Demo',last_name='Bootstrap',display_name='Demo Bootstrap' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.organizations set email='bootstrap@demo.salessetu.invalid',metadata=metadata-'platform_owner_email' where id='955b8449-5c16-4eeb-a778-e2cd95f44ca7';");
+  await sql("update auth.users set email='bootstrap@demo.salessetu.invalid' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.profiles set first_name='Demo',last_name='Bootstrap',display_name='Demo Bootstrap' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.organizations set email='bootstrap@demo.salessetu.invalid',metadata=metadata-'platform_owner_email' where id='955b8449-5c16-4eeb-a778-e2cd95f44ca7';");
   const status = JSON.parse(await cli(['status','--output','json']));
   const api = status.API_URL, db = new URL(status.DB_URL);
   if (api !== 'http://127.0.0.1:55321' || db.hostname !== '127.0.0.1' || db.port !== '55322' || db.pathname !== '/postgres') throw new Error('Unexpected private API/database target.');
