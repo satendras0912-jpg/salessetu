@@ -4,9 +4,26 @@ This change provisions a restricted customer-demo tenant in an **isolated stagin
 
 ## Current activation requirement
 
-The connected hosted Supabase account exposes the existing production projects. The previously established private Hostinger VPS staging environment needs its current access and service inventory verified before this setup can be activated there. No production database, production environment variable or main branch has been changed.
+The connected hosted Supabase account exposes the existing production projects. On 11 December 2026, read-only checks on Hostinger VPS 1686739 found the KR website, KR consultation QA Postgres/PostgREST/n8n, production n8n and WAHA containers. `docker compose ls --all`, all container names/images, and a directory lookup under `/opt`, `/srv`, `/root` through depth 5 found no complete SalesSetu staging runtime. The KR consultation fixture has no Supabase Auth service and must not be treated as a working app-demo backend. No production database, production environment variable or main branch has been changed.
 
 A PostgreSQL/PostgREST intake fixture alone is insufficient for app login. Staging must include a working isolated Supabase Auth service and Data API, the current SalesSetu schema and permission RPCs, and RLS. Public Auth registration must be disabled. Keep email, messaging, calling, n8n dispatch workers and production connector credentials out of the demo environment. Preserve the private access arrangement of the existing staging network.
+
+## Private operator preparation on Hostinger
+
+`scripts/customer-demo/private-stage.mjs` prepares a separate **loopback-only test runtime**, using pinned Supabase CLI 3.2.0, a separate internal Docker network, and a private directory at `/opt/salessetu-customer-demo`. It never links a hosted project or starts public services. A local CLI stack is intended for operator testing, not internet deployment.
+
+The operator must clone this feature branch into `/opt/salessetu-customer-demo/source`, with the parent directory root-owned and mode 700. With Node.js 20+ and Docker already installed, run:
+
+```sh
+npm ci
+SALESSETU_PREPARE_PRIVATE_DEMO=1 node scripts/customer-demo/private-stage.mjs
+```
+
+It checks resource headroom, isolates Docker port bindings to 127.0.0.1, replays all repository migrations with the established disposable dependency manifest, disables the synthetic historical founder account, provisions and verifies the restricted demo login, builds the app with isolated configuration, and starts a new resource-limited transient `salessetu-customer-demo` systemd unit bound to 127.0.0.1:55300. It creates no paid resources and does not modify or restart existing services. SMTP/SMS, public signup, anonymous sign-in, Storage, Realtime and dispatch workers remain disabled. Source migration files are unchanged.
+
+Local operator credentials, runtime identity, app environment and failure logs stay in root-only files outside git. The script prints verification summaries, never passwords or API keys. It refuses different existing runtime/configuration identities or an existing app unit instead of resetting/restarting them. Its generated historical founder fixture cannot sign in.
+
+Access is only from the VPS itself or an owner-established SSH tunnel forwarding **both** 55300 and 55321 to the same loopback ports. The login URL is `http://127.0.0.1:55300/login` on the tunnel owner's computer; it is not a customer-shareable internet URL. Never share root SSH access with a customer. Full browser workflow QA and a separate approved private access arrangement are required before customer handoff. This command does not merge main, modify DNS/firewalls, expose a public port, or publish a website.
 
 ## What is prepared
 
