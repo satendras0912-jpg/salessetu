@@ -5,7 +5,8 @@ export const DEMO_EMAIL = 'customer-demo@demo.salessetu.invalid';
 export const DEMO_ROLE_CODE = 'customer_demo';
 export const BLOCKED_REFS = ['haiaykipudthcbjyyjwd', 'fwlbtgdtixwqyquawrdb'];
 export const DEMO_PERMISSIONS = [
-  'dashboard.view', 'leads.view', 'leads.create', 'leads.update', 'leads.qualify',
+  'dashboard.view', 'leads.view', 'lead_activities.view', 'lead_status_history.view',
+  'leads.create', 'leads.update', 'leads.qualify',
   'assignment.view', 'assignment.view_all', 'assignment.manual_assign', 'assignment.reassign',
   'followups.view', 'followups.create', 'followups.update', 'followups.assign', 'followups.complete',
   'site_visits.view', 'site_visits.view_all', 'site_visits.create', 'site_visits.update',
@@ -15,6 +16,21 @@ export const DEMO_PERMISSIONS = [
 ];
 export const fixtureId = n => `d410c001-0000-4000-8000-${String(n).padStart(12,'0')}`;
 export const sqlLiteral = value => `'${String(value).replaceAll("'", "''")}'`;
+
+/** These existing app guards have no catalogue seed in the historic migrations.
+ * Only the isolated private operator installs their read-only definitions;
+ * this grants no role and never changes a production migration or guard. */
+export function stagingApplicationPermissionsSQL(expectedDatabaseName) {
+  const definitions = [
+    ['dashboard','view','dashboard.view','Enter the private demo dashboard'],
+    ['lead_activities','view','lead_activities.view','Read the demo lead activity timeline'],
+    ['lead_status_history','view','lead_status_history.view','Read the demo lead status timeline'],
+  ];
+  return `do $boundary$ begin if current_database() <> ${sqlLiteral(expectedDatabaseName)} then raise exception 'Staging database identity mismatch'; end if; end $boundary$;
+    insert into public.permissions(module,action,code,description) values
+    ${definitions.map(row=>'('+row.map(sqlLiteral).join(',')+')').join(',\n')}
+    on conflict(code) do nothing;`;
+}
 
 export function assertStagingInput(input) {
   if (input.environment !== 'staging') throw new Error('Only an explicitly identified staging environment is allowed.');

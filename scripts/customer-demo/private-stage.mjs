@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { provisionCustomerDemo } from './provision.mjs';
+import { stagingApplicationPermissionsSQL } from './contract.mjs';
 
 export const STAGE_ROOT = '/opt/salessetu-customer-demo';
 export const PROJECT = 'salessetu-customer-demo-private';
@@ -145,6 +146,7 @@ export async function preparePrivateStage() {
   // Supabase's postgres role cannot update cron.job directly. Use pg_cron's
   // owner-aware API rather than broadening table grants or using a superuser.
   await sql("select cron.alter_job(jobid,active:=false) from cron.job where active; update public.ai_call_dispatch_scheduler_settings set enabled=false,endpoint_url='https://disabled.demo.salessetu.invalid';");
+  await sql(stagingApplicationPermissionsSQL('postgres'));
   // Remove historical display/email labels from the synthetic bootstrap fixture.
   await sql("update auth.users set email='bootstrap@demo.salessetu.invalid',encrypted_password='',banned_until='infinity' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.profiles set first_name='Demo',last_name='Bootstrap',display_name='Demo Bootstrap' where id='5eec53aa-d4c3-4baf-b31e-dd4c072dde0b'; update public.organizations set email='bootstrap@demo.salessetu.invalid',metadata=metadata-'platform_owner_email' where id='955b8449-5c16-4eeb-a778-e2cd95f44ca7';");
   const status = JSON.parse(await cli(['status','--output','json']));

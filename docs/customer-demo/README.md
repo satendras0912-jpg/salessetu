@@ -23,6 +23,8 @@ It checks resource headroom, isolates Docker port bindings to 127.0.0.1, replays
 
 Local operator credentials, runtime identity, app environment and failure logs stay in root-only files outside git. The script prints verification summaries, never passwords or API keys. It refuses different existing runtime/configuration identities or an existing app unit instead of resetting/restarting them. Its generated historical founder fixture cannot sign in.
 
+Full replay also exposed a historic catalogue gap: the app's dashboard and lead timeline guards reference `dashboard.view`, `lead_activities.view` and `lead_status_history.view`, but migrations never define these codes. The private operator adds only those three read-only definitions, without granting any role. The restricted demo role then receives its explicit 31-code allowlist. Source migrations and application guards remain unchanged. The fixture test now loads permission inserts from the actual migration catalogue and asserts this gap, instead of silently creating every expected permission.
+
 Access is only from the VPS itself or an owner-established SSH tunnel forwarding **both** 55300 and 55321 to the same loopback ports. The login URL is `http://127.0.0.1:55300/login` on the tunnel owner's computer; it is not a customer-shareable internet URL. Never share root SSH access with a customer. Full browser workflow QA and a separate approved private access arrangement are required before customer handoff. This command does not merge main, modify DNS/firewalls, expose a public port, or publish a website.
 
 ## What is prepared

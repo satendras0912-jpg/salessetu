@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 import { PGlite } from '@electric-sql/pglite';
-import { assertStagingInput, buildDemoSeedSQL, DEMO_ORG, DEMO_EMAIL, DEMO_PERMISSIONS, fixtureId } from './contract.mjs';
+import { assertStagingInput, buildDemoSeedSQL, stagingApplicationPermissionsSQL, DEMO_ORG, DEMO_EMAIL, DEMO_PERMISSIONS, fixtureId } from './contract.mjs';
 import { provisionCustomerDemo } from './provision.mjs';
 
 const userId='d410c001-0000-4000-8000-000000000999';
@@ -38,6 +38,7 @@ const source=name=>readFileSync(new URL('../../supabase/migrations/'+name,import
 function table(sql,name){const m=sql.match(new RegExp('create table (?:if not exists )?public\\.'+name+' \\([\\s\\S]*?\\n\\);','i'));assert.ok(m,`DDL missing for ${name}`);return m[0];}
 async function fixture(){
   const db=new PGlite();
+  try {
   await db.exec(`create role authenticated;create role anon;create role service_role;create schema auth;
     create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb default '{}');
     create function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid $$;`);
@@ -55,7 +56,19 @@ async function fixture(){
   await db.exec(table(source('20261101160000_manual_lead_validation_queue.sql'),'lead_manual_validation_reviews'));
   const deals=source('045_DealOS_Foundation.sql');await db.exec(deals.match(/create type public\.deal_status as enum \([\s\S]*?\);/)[0]);await db.exec(table(deals,'deals'));
   await db.exec(source('20261103230000_gated_deal_conversion.sql'));
-  for(const code of DEMO_PERMISSIONS)await db.query('insert into public.permissions(module,action,code) values($1,$2,$3) on conflict(code) do nothing',[code.split('.')[0],code.split('.')[1],code]);
+  // Load the actual migration catalogue rather than inventing every permission
+  // the demo expects. This caught the real full-replay dashboard catalogue gap.
+  for(const name of readdirSync(new URL('../../supabase/migrations',import.meta.url)).filter(name=>name.endsWith('.sql')).sort()) {
+    for(const statement of source(name).matchAll(/^insert\s+into\s+public\.permissions\s*\([\s\S]*?;/gim))await db.exec(statement[0]);
+  }
+  const missing=(await db.query('select code from unnest($1::text[]) as expected(code) where not exists(select 1 from public.permissions p where p.code=expected.code) order by code',[DEMO_PERMISSIONS])).rows.map(row=>row.code);
+  assert.deepEqual(missing,['dashboard.view','lead_activities.view','lead_status_history.view']);
+  const dbName=(await db.query('select current_database() as name')).rows[0].name;
+  const grants=(await db.query('select count(*)::int n from role_permissions')).rows[0].n;
+  await assert.rejects(db.exec(stagingApplicationPermissionsSQL('wrong_database')),/identity mismatch/);
+  await db.exec(stagingApplicationPermissionsSQL(dbName));
+  await db.exec(stagingApplicationPermissionsSQL(dbName));
+  assert.equal((await db.query('select count(*)::int n from role_permissions')).rows[0].n,grants);
   const rows=await db.query("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'");
   for(const r of rows.rows)await db.exec(`alter table public.${r.relname} enable row level security`);
   // Supabase supplies Data API table grants separately from repository RLS.
@@ -64,6 +77,7 @@ async function fixture(){
   await db.exec('grant select,update on public.leads to authenticated;grant select on public.organizations to authenticated;');
   await db.query('insert into auth.users(id,email,raw_app_meta_data) values($1,$2,$3)',[userId,DEMO_EMAIL,JSON.stringify({customer_demo:true,customer_demo_workspace_id:DEMO_ORG})]);
   return db;
+  } catch(error) { await db.close(); throw error; }
 }
 test('synthetic seed uses repository constraints, is idempotent and preserves another tenant',async()=>{
   const db=await fixture();try{
