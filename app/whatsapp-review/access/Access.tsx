@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { manageReview } from "./actions";
 export default function Access({
   id,
@@ -17,19 +17,42 @@ export default function Access({
       until: end,
     }),
     [busy, run] = useState(false),
+    [confirming, confirm] = useState<"annual" | "issue" | null>(null),
     [status, note] = useState("");
   const active = !!permit.until;
-  async function change(action: "issue" | "revoke") {
+  useEffect(() => {
+    if (!permit.key) return;
+    const hide = () => {
+      set((p) => ({ ...p, key: null }));
+      note("Key hidden. Replace it if you no longer have a copy.");
+    };
+    const timer = window.setTimeout(hide, 120000);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", hide);
+    };
+  }, [permit.key]);
+  async function change(action: "issue" | "annual" | "revoke") {
     if (busy) return;
+    if (
+      action !== "revoke" &&
+      (action === "annual" || active) &&
+      confirming !== action
+    ) {
+      confirm(action);
+      return;
+    }
+    confirm(null);
     run(true);
     note("");
     try {
-      const r = await manageReview(id, action);
+      const r = await manageReview(id, action, permit.until);
       if (!r) throw Error();
       set(r);
       note(
         r.key
-          ? "Key created. Copy it now. Leaving this screen hides the key."
+          ? "Key created. Copy it within two minutes. Leaving this screen hides the key."
           : "Access revoked. Previous keys no longer work.",
       );
     } catch {
@@ -66,7 +89,11 @@ export default function Access({
           )}
           <p>
             {active
-              ? "Active until " + new Date(permit.until!).toUTCString()
+              ? "Active until " +
+                new Date(permit.until!).toLocaleString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                }) +
+                " IST"
               : ready
                 ? "Reviewer access is off."
                 : "Access stays off until the owner completes the authorized test."}
@@ -98,29 +125,70 @@ export default function Access({
             </div>
           )}
           <p className="text-sm text-slate-300">
-            A key lasts up to seven days. Creating a new key invalidates the
-            previous one. Never include a key in a video or URL.
+            Issue the one-year Meta key immediately before submission. The year
+            starts when you create the key. Review sessions last 15 minutes.
+            Replacing a key cancels the previous one. Use only the private
+            access field in App Review. Never include a key in a video or URL.
           </p>
-          <div className="flex gap-3 flex-wrap">
-            {ready && (
-              <button
-                disabled={busy}
-                className="rounded-lg bg-cyan-300 text-slate-950 px-4 py-3 font-semibold"
-                onClick={() => change("issue")}
-              >
-                {active ? "Replace key" : "Create reviewer key"}
-              </button>
-            )}
-            {active && (
-              <button
-                disabled={busy}
-                className="text-red-200 border border-red-300 rounded-lg px-4 py-3"
-                onClick={() => change("revoke")}
-              >
-                Revoke access
-              </button>
-            )}
-          </div>
+          {confirming ? (
+            <div className="space-y-3 rounded-xl border border-cyan-300/40 p-4">
+              <p>
+                Give read-only access to test results for{" "}
+                {confirming === "annual" ? "one year" : "seven days"}?{" "}
+                {active && "This immediately cancels the previous key."}
+              </p>
+              <div className="flex gap-4">
+                <button
+                  disabled={busy}
+                  className="rounded-lg bg-cyan-300 text-slate-950 px-4 py-2 font-semibold"
+                  onClick={() => change(confirming)}
+                >
+                  Confirm and create key
+                </button>
+                <button
+                  disabled={busy}
+                  className="underline"
+                  onClick={() => confirm(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-3 flex-wrap">
+              {ready && (
+                <button
+                  disabled={busy}
+                  className="rounded-lg border border-cyan-300 px-4 py-3 text-cyan-200 disabled:opacity-50"
+                  onClick={() => change("annual")}
+                >
+                  {active
+                    ? "Replace with one-year Meta key"
+                    : "Create one-year Meta key"}
+                </button>
+              )}
+              {ready && (
+                <button
+                  disabled={busy}
+                  className="rounded-lg bg-cyan-300 text-slate-950 px-4 py-3 font-semibold"
+                  onClick={() => change("issue")}
+                >
+                  {active
+                    ? "Replace with seven-day key"
+                    : "Create seven-day key"}
+                </button>
+              )}
+              {active && (
+                <button
+                  disabled={busy}
+                  className="text-red-200 border border-red-300 rounded-lg px-4 py-3"
+                  onClick={() => change("revoke")}
+                >
+                  Revoke access
+                </button>
+              )}
+            </div>
+          )}
           <p role="status">{status}</p>
         </div>
       </div>

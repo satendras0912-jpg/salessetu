@@ -4,42 +4,37 @@ import { createHash, randomBytes } from "node:crypto";
 import { reviewAccess } from "@/lib/engagement/review";
 import { reviewCatalog } from "@/lib/engagement/whatsapp";
 
-export async function manageReview(id: string, action: "issue" | "revoke") {
+export async function manageReview(
+  id: string,
+  action: "annual" | "issue" | "revoke",
+  expectedEnd: string | null,
+) {
   const ctx = await reviewAccess("manage");
   if (
     !ctx ||
     ctx.data.id !== id ||
-    !(action === "issue" || action === "revoke")
+    ctx.until !== expectedEnd ||
+    !["annual", "issue", "revoke"].includes(action)
   )
     return null;
-  const issue = action === "issue";
-  const end = Math.min(
-    Date.parse(ctx.data.created_at) + 30 * 86400000,
-    Date.now() + 7 * 86400000,
-  );
-  if (
-    issue &&
-    (!ctx.data.synced_at ||
-      !["accepted", "sent", "delivered", "read"].includes(ctx.data.state) ||
-      end <= Date.now())
-  )
-    return null;
-  const key = issue ? "ssr_" + randomBytes(32).toString("base64url") : null;
-  const until = key ? new Date(end).toISOString() : null;
+
+  const key =
+    action === "revoke" ? null : "ssr_" + randomBytes(32).toString("base64url");
   const { data, error } = await ctx.db
-    .from("wa_review_tests")
-    .update({
-      guest_hash: key ? createHash("sha256").update(key).digest("hex") : null,
-      guest_until: until,
+    .rpc("manage_wa_review_key", {
+      test_id: ctx.data.id,
+      tenant_id: ctx.org,
+      owner_id: ctx.actor,
+      platform_app: ctx.cfg.app,
+      prior_end: ctx.data.guest_until,
+      operation: action,
+      key_digest: key ? createHash("sha256").update(key).digest("hex") : null,
     })
-    .eq("id", id)
-    .eq("purpose", "recording")
-    .eq("organization_id", ctx.org)
-    .eq("actor_id", ctx.actor)
-    .eq("app_id", ctx.cfg.app)
-    .select("id")
-    .single();
-  return error || !data ? null : { key, until };
+    .single<{ expires: string | null }>();
+  if (error || !data) return null;
+  const until = data.expires;
+  if (key && (!until || !(Date.parse(until) > Date.now()))) return null;
+  return { key, until };
 }
 
 export async function recordingCatalog(test: string, credential: string) {
