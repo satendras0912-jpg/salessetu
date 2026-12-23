@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requirePermissionAccess } from "@/lib/auth/access-control";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { bolnaConfig } from "@/lib/ai-calling/providers/bolna";
+import VoiceSetup from "./voice-setup";
 import { whatsappConfig, webhookConfig } from "@/lib/engagement/whatsapp";
 
 export const dynamic = "force-dynamic";
@@ -42,25 +42,20 @@ async function recentReplies(org: string) {
   }
 }
 
-export default async function Channels() {
+export default async function Channels({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string; returned?: string }>;
+}) {
   const { context } = await requirePermissionAccess({
     allOf: ["dashboard.view", "leads.view"],
   });
   const org = context.organization?.id;
   if (!org || !context.membership?.isOwner) redirect("/unauthorized");
-  const voice = bolnaConfig(org);
+  const params = await searchParams;
   const wa = whatsappConfig(org);
   const replies = await recentReplies(org);
   const cards = [
-    [
-      "Indian AI calling",
-      voice
-        ? process.env.BOLNA_PILOT_ENABLED === "true"
-          ? "Test number enabled"
-          : "Pilot paused"
-        : "Setup required",
-      "Connect a verified +91 line in Bolna. Set up a Hindi or Hinglish agent with recording off. Check the caller ID on your test phone.",
-    ],
     [
       "WhatsApp follow-ups",
       wa
@@ -83,6 +78,12 @@ export default async function Channels() {
         expanding access.
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
+        <VoiceSetup
+          org={org}
+          actor={context.user.id}
+          email={context.user.email}
+          notice={params.returned === "1" ? "returned" : params.notice}
+        />
         {cards.map(([title, status, help]) => (
           <article
             key={title}

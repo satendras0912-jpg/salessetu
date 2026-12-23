@@ -180,6 +180,7 @@ test(
       };
       const voice = harness(settings, {
         execution_id: "exec-001",
+        agent_id: "agent-001",
         status: "completed",
         extracted_data: { ...answers, do_not_call: false },
       }).adapter();

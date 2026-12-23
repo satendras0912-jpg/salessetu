@@ -1,3 +1,4 @@
+import { localPilotReady } from "@/lib/voice/tenant";
 import { bolnaConfig, canQueueIndiaCall } from "./providers/bolna";
 import { indianMobile } from "../engagement/phone";
 import {
@@ -175,7 +176,7 @@ export async function queueLeadAiCall(
 
   const phoneNumber = indianMobile(lead.phone);
 
-  if (!phoneNumber || !canQueueIndiaCall(organizationId, phoneNumber) || lead.deleted_at || lead.do_not_call || lead.consent_status === "withdrawn") {
+  if (!phoneNumber || !canQueueIndiaCall(organizationId, phoneNumber) || !(await localPilotReady(organizationId)) || lead.deleted_at || lead.do_not_call || lead.consent_status === "withdrawn") {
     throw new Error(
       "Calling is paused or this number is outside the approved pilot.",
     );

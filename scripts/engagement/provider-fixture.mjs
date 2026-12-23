@@ -26,6 +26,20 @@ export const env = {
 };
 export function harness(overrides = {}, reply = {}) {
   const calls = [];
+  const cfg = { ...env, ...overrides };
+  cfg.BOLNA_TENANTS_JSON =
+    overrides.BOLNA_TENANTS_JSON ??
+    JSON.stringify({
+      [cfg.ENGAGEMENT_ORG_ID]: {
+        agent: cfg.BOLNA_AGENT_ID,
+        connection: cfg.BOLNA_CONNECTION_ID,
+        sub: "SA_Fixture",
+        token: cfg.BOLNA_API_KEY,
+        target: cfg.BOLNA_TEST_RECIPIENT,
+        from: cfg.BOLNA_FROM_NUMBER,
+        enabled: true,
+      },
+    });
   function load(path) {
     const exports = {};
     vm.runInNewContext(
@@ -45,8 +59,14 @@ export function harness(overrides = {}, reply = {}) {
         exports,
         Buffer,
         AbortSignal,
-        process: { env: { ...env, ...overrides } },
+        process: { env: cfg },
         require(name) {
+          if (name.endsWith("/voice/tenant"))
+            return {
+              assertDispatchReady: async () => {
+                if (overrides.blocked) throw Error("Blocked");
+              },
+            };
           if (name === "node:crypto") return crypto;
           if (name.endsWith("phone")) return load("engagement/phone");
           if (name !== "server-only") throw Error(name);
