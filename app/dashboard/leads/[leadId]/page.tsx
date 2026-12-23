@@ -1,3 +1,8 @@
+import { canQueueIndiaCall, bolnaConfig } from "@/lib/ai-calling/providers/bolna";
+import { whatsappConfig } from "@/lib/engagement/whatsapp";
+import { indianMobile } from "@/lib/engagement/phone";
+import EngagementPanel, {type History} from "@/components/leads/EngagementPanel";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   randomUUID,
 } from "node:crypto";
@@ -693,6 +698,20 @@ export default async function LeadDetailPage({
       resolvedSearchParams,
     );
 
+  const voiceEnabled = isOwner && canQueueIndiaCall(organizationId,lead.phone) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
+  const wa = whatsappConfig(organizationId);
+  const waReady = wa && wa.target === indianMobile(lead.whatsappNumber) && !lead.doNotWhatsapp && lead.consentStatus === "granted";
+  let history: History[] | null = null;
+  if (isOwner && organizationId === process.env.ENGAGEMENT_ORG_ID) {
+    try {
+      const recent = await createAdminClient().from("engagement_messages")
+        .select("id,channel,state,template,body,created_at")
+        .eq("organization_id",organizationId).eq("lead_id",lead.id)
+        .order("created_at",{ascending:false}).limit(15);
+      if (!recent.error) history = recent.data;
+    } catch { history = null; }
+  }
+
   return (
     <div className="space-y-8">
       <LeadDetailView
@@ -742,7 +761,9 @@ export default async function LeadDetailPage({
         />
       ) : null}
 
-      <LeadAiCallDispatchCard
+      {isOwner && organizationId === process.env.ENGAGEMENT_ORG_ID && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
+        voice={Boolean(bolnaConfig(organizationId))} template={waReady ? wa.name+" ("+wa.language+")" : null} />}
+      {voiceEnabled ? <LeadAiCallDispatchCard
         leadId={lead.id}
         requestToken={randomUUID()}
         canQueueAiCall={canQueueAiCall}
@@ -750,7 +771,7 @@ export default async function LeadDetailPage({
           lead.normalizedPhone?.trim() ||
           lead.phone?.trim(),
         )}
-      />
+      /> : null}
 
       <LeadOperationalOverview
         context={operationalContext}

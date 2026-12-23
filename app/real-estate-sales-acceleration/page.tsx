@@ -30,7 +30,7 @@ const faqSchema = {
       "name": "How does AI call automation help property developers?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "AI call automation instantly contacts and qualifies property leads, allowing sales teams to focus only on serious buyers."
+        "text": "AI call automation helps qualify consenting property leads, allowing sales teams to focus only on serious buyers."
       }
     }
   ]
@@ -83,7 +83,7 @@ export default function RealEstateSalesAcceleration() {
         </h2>
 
         <ul className="space-y-4 text-gray-400 list-disc pl-6">
-          <li>Instant AI-powered lead calling within seconds</li>
+          <li>Consent-based AI calling after provider setup</li>
           <li>Automatic budget and intent qualification</li>
           <li>Filtering non-serious buyers</li>
           <li>Prioritizing hot leads for the sales team</li>

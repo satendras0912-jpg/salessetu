@@ -6,6 +6,7 @@ import { login } from "@/app/auth/actions";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
+  robots: {index:false,follow:false},
   title: "Login | SalesSetu",
   description:
     "Secure login for the SalesSetu enterprise platform.",

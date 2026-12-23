@@ -9,7 +9,7 @@ export default function Contact() {
           General Inquiries
         </h2>
         <p className="text-gray-300">
-          Email: support@salessetu.in
+          <a className="underline" href="mailto:support@salessetu.in">support@salessetu.in</a>
         </p>
       </section>
 

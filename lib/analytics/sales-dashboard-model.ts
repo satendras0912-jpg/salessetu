@@ -3,6 +3,7 @@ export type SalesLead = {
   lead_temperature: string | null; qualification_status: string;
   qualification_score: number | null; ai_qualified: boolean | null; preferred_location: string | null;
   budget_min: number | string | null; budget_max: number | string | null;
+  created_at: string; first_contacted_at: string | null;
   assigned_to: string | null; lead_source_id: string | null;
 };
 export type SalesTask = { id: string; lead_id: string; title: string; status: string; due_at: string };
@@ -63,9 +64,16 @@ export function summarizeSalesVisuals(data: SalesVisualData, location = "all") {
   })).sort((a, b) => b.count - a.count);
   const upcomingVisits = visits.filter(visit => !["completed", "cancelled", "no_show"].includes(visit.status))
     .sort((a, b) => Date.parse(a.scheduled_start_at) - Date.parse(b.scheduled_start_at));
-  return { leads, tasks, visits, deals, stageIds, funnel, openDeals, pipelineValue, weightedValue,
+  const open = leads.filter(lead => !["booked","lost","duplicate","invalid","archived","unqualified"].includes(lead.lead_status))
+    .sort((a,b) => Number(b.lead_temperature === "hot") - Number(a.lead_temperature === "hot") ||
+      Date.parse(a.created_at) - Date.parse(b.created_at));
+  const attention = {
+    unassigned: open.filter(lead => !lead.assigned_to),
+    contact: open.filter(lead => !lead.first_contacted_at),
+  };
+  return { attention, leads, tasks, visits, deals, stageIds, funnel, openDeals, pipelineValue, weightedValue,
     activeTasks, queues, sources, upcomingVisits,
-    hotUnassigned: leads.filter(lead => !lead.assigned_to && lead.lead_temperature === "hot"),
+    hotUnassigned: open.filter(lead => !lead.assigned_to && lead.lead_temperature === "hot"),
   };
 }
 

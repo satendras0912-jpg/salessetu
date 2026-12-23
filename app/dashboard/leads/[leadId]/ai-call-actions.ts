@@ -73,7 +73,7 @@ export async function registerLeadAiCallConsentAction(
   const source = readFormValue(formData, "consentSource");
   const evidence = readFormValue(formData, "consentEvidence");
 
-  if (!organizationId || !UUID_PATTERN.test(leadId)) {
+  if (!organizationId || !context.membership?.isOwner || !UUID_PATTERN.test(leadId)) {
     return {
       status: "error",
       message: "A valid lead and active organization are required.",
@@ -188,11 +188,11 @@ export async function queueLeadAiCallAction(
   const organizationId =
     context.organization?.id?.trim();
 
-  if (!organizationId) {
+  if (!organizationId || !context.membership?.isOwner) {
     return {
       status: "error",
       message:
-        "An active organization context is required to queue an AI call.",
+        "The workspace owner must confirm a pilot call.",
       fieldErrors: {},
     };
   }

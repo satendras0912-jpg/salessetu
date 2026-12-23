@@ -1,3 +1,4 @@
+import { bolnaConfig } from "@/lib/ai-calling/providers/bolna";
 import {
   randomUUID,
   timingSafeEqual,
@@ -171,7 +172,7 @@ export async function POST(
       : null;
 
   if (
-    organizationId &&
+    !organizationId ||
     !UUID_PATTERN.test(
       organizationId,
     )
@@ -188,6 +189,10 @@ export async function POST(
     );
   }
 
+  const config = bolnaConfig(organizationId);
+  if (!config || process.env.BOLNA_PILOT_ENABLED !== "true") {
+    return NextResponse.json({ ok: false, error: "Indian calling pilot is off." }, {status: 503});
+  }
   const requestedWorkerId =
     typeof body.workerId === "string"
       ? body.workerId.trim()
@@ -222,30 +227,13 @@ export async function POST(
     );
   }
 
-  const webhookBaseUrl =
-    process.env
-      .AI_CALL_WEBHOOK_BASE_URL
-      ?.trim() ||
-    process.env
-      .NEXT_PUBLIC_APP_URL
-      ?.trim();
-
-  if (!webhookBaseUrl) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error:
-          "AI calling webhook base URL is not configured.",
-      },
-      {
-        status: 503,
-      },
-    );
-  }
+  // The Bolna pilot retrieves results by execution ID. No public callback URL is sent.
+  const webhookBaseUrl = "";
 
   try {
     const result =
       await dispatchNextAiCall({
+        indiaPilot: { connection: config.connection, target: config.target, from: config.from },
         workerId,
         webhookBaseUrl,
         organizationId,
@@ -281,14 +269,11 @@ export async function POST(
             : 200,
       },
     );
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         ok: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "AI call dispatch failed.",
+        error: "AI call dispatch failed.",
       },
       {
         status: 500,

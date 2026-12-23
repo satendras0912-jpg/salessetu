@@ -32,7 +32,7 @@ export default function RealEstateLeadAutomationPage() {
 
         <p className="text-gray-400 leading-relaxed">
           Modern real estate lead automation software captures inquiries from Meta Ads,
-          Google Ads, landing pages, and WhatsApp campaigns — then instantly engages
+          Google Ads, landing pages, and WhatsApp campaigns — then helps teams engage
           those leads using AI-powered calling and structured follow-up automation.
         </p>
 
@@ -45,12 +45,11 @@ export default function RealEstateLeadAutomationPage() {
         <p className="text-gray-400 leading-relaxed">
           Real estate lead automation refers to systems that automatically capture,
           contact, qualify, nurture, and route property inquiries without relying on
-          manual sales coordination. Instead of waiting for a sales executive to call,
-          AI systems respond within seconds.
+          manual sales coordination. AI calls depend on consent, provider availability and calling hours.
         </p>
 
         <p className="text-gray-400 leading-relaxed">
-          This automation ensures that every inquiry receives immediate attention,
+          This automation helps teams prioritise enquiries,
           reducing lead leakage and improving overall site visit conversion rates.
           It transforms a scattered manual process into a structured sales engine.
         </p>
@@ -92,7 +91,7 @@ export default function RealEstateLeadAutomationPage() {
             and website forms.
           </li>
           <li>
-            Instant AI call engagement within seconds of inquiry submission.
+            AI qualification for opted-in buyers after provider setup.
           </li>
           <li>
             Budget, location, and intent qualification through conversational AI.
@@ -130,7 +129,7 @@ export default function RealEstateLeadAutomationPage() {
           <div className="border border-gray-800 p-6 rounded-lg bg-[#111111]">
             <h3 className="text-white font-semibold mb-3">Automated System</h3>
             <ul className="space-y-2 list-disc pl-4">
-              <li>Instant AI response</li>
+              <li>Consent-based AI calling</li>
               <li>Intent-based filtering</li>
               <li>Reduced manual effort</li>
               <li>Higher qualified visit conversion</li>
@@ -198,7 +197,7 @@ export default function RealEstateLeadAutomationPage() {
             serious buyers reach your sales team.
           </p>
           <p>
-            AI calling systems engage property inquiries instantly and reduce
+            AI calling systems help qualify consenting buyers and reduce
             manual follow-up workload.
           </p>
           <p>

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { BolnaAdapter } from "./bolna";
 import { BlandAiProviderAdapter } from "./bland";
 
 import type {
@@ -10,6 +11,8 @@ const SECRET_REFERENCE_PATTERN =
   /^AI_CALL_[A-Z0-9_]+$/;
 
 export type CreateAiCallProviderInput = {
+  organizationId?: string;
+  connectionId?: string;
   providerCode: string;
   credentialsReference: string | null;
   apiBaseUrl?: string | null;
@@ -68,6 +71,7 @@ export function createAiCallProvider(
       .toLowerCase();
 
   switch (providerCode) {
+    case "bolna": return new BolnaAdapter(input.organizationId ?? "", input.connectionId ?? "");
     case "bland_ai": {
       const apiKey =
         resolveAiCallSecret(
