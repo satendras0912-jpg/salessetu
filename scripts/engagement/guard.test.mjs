@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const sql = file => readFileSync(new URL('../../supabase/migrations/'+file+'.sql',import.meta.url),'utf8');
-const migration = sql('20261223000100_india_engagement');
+const migration = sql('20261223064456_india_engagement');
 const normalize = sql('010_ai_calling_engine').split('create or replace function public.normalize_ai_call_phone(')[1].split('$$;')[0];
 test('Indian contact reservations and signed status storage on isolated PostgreSQL',async t=>{
   const db=new PGlite();
@@ -13,7 +13,9 @@ test('Indian contact reservations and signed status storage on isolated PostgreS
   const one=async(q,args=[])=> (await db.query(q,args)).rows[0];
   try {
     await db.exec(`create role anon; create role authenticated; create role service_role;
-      create table organizations(id uuid primary key); create table ai_call_providers(provider_code text unique,provider_name text,api_base_url text,capabilities jsonb);
+      create table organizations(id uuid primary key,status text default 'active');
+      create table organization_members(organization_id uuid,user_id uuid,is_owner boolean,membership_status text);
+      create table lead_manual_validation_reviews(organization_id uuid,lead_id uuid,id uuid default gen_random_uuid(),decision text default 'approved',reviewed_at timestamptz default now()); create table ai_call_providers(provider_code text unique,provider_name text,api_base_url text,capabilities jsonb);
       create table leads(id uuid primary key,organization_id uuid,phone text,whatsapp_number text,do_not_whatsapp boolean default false,
         do_not_call boolean default false,consent_status text default 'granted',lead_status text default 'new',deleted_at timestamptz,duplicate_of_lead_id uuid);
       create table ai_call_consents(id uuid default gen_random_uuid(),organization_id uuid,lead_id uuid,consent_type text,phone_number text,
@@ -21,7 +23,7 @@ test('Indian contact reservations and signed status storage on isolated PostgreS
       create table ai_call_attempts(id uuid,organization_id uuid,status text,call_job_id uuid);
       create table ai_call_jobs(id uuid,organization_id uuid,lead_id uuid,status text,attempt_count int,source_type text,dispatch_requires_reconciliation bool,provider_connection_id uuid,phone_number text,maximum_attempts int default 1,
         call_context jsonb,created_at timestamptz default now(),scheduled_at timestamptz,expires_at timestamptz,
-        started_at timestamptz,updated_at timestamptz,metadata jsonb default '{}');
+        started_at timestamptz,updated_at timestamptz,metadata jsonb default '{}',created_by uuid);
       create table communication_suppression_list(organization_id uuid,scope text,status text,active_from timestamptz,active_until timestamptz,normalized_value text,suppression_value text);
       create table communication_preferences(organization_id uuid,lead_id uuid,preference_status text,withdrawn_at timestamptz,expires_at timestamptz);
       create table communication_preferences_v2(organization_id uuid,contact_id uuid,consent_status text,withdrawn_at timestamptz,quiet_hours_enabled bool,service_allowed bool,marketing_allowed bool);
@@ -35,6 +37,8 @@ test('Indian contact reservations and signed status storage on isolated PostgreS
     await db.exec(at('12:00'));
     await db.query('insert into organizations values($1)',[org]);
     await db.query('insert into leads(id,organization_id,phone,whatsapp_number) values($1,$2,$3,$3)',[lead,org,target]);
+    await db.query("insert into organization_members values($1,$2,true,'active')",[org,actor]);
+    await db.query("insert into lead_manual_validation_reviews(organization_id,lead_id) values($1,$2)",[org,lead]);
     const reserve=async (oid=org,phone=target,key=id,proof='ref on website',channel='whatsapp')=>
       (await one("select reserve_india_contact($1,$2,$3,$4,$5,$6,'buyer_update',$7) ok",[oid,lead,phone,channel,key,actor,proof])).ok;
     const event=async (state,mid='wamid.123')=>one("select record_india_whatsapp_event($1,$2,$3,$4,'Example',$5)",[org,target,mid,state,id]);
@@ -46,6 +50,13 @@ test('Indian contact reservations and signed status storage on isolated PostgreS
     });
     await t.test('wrong workspace, changed recipient, missing proof, suppression and revoked consent block',async()=>{
       assert.equal(await reserve(randomUUID()),false);
+      await db.exec("update organizations set status='suspended'");
+      assert.equal(await reserve(),false);
+      await db.exec("update organizations set status='active';update lead_manual_validation_reviews set decision='hold'");
+      assert.equal(await reserve(),false);
+      await db.exec("update lead_manual_validation_reviews set decision='approved';update organization_members set membership_status='removed'");
+      assert.equal(await reserve(),false);
+      await db.exec("update organization_members set membership_status='active'");
       assert.equal(await reserve(org,'+919000000001'),false);
       assert.equal(await reserve(org,target,id,''),false);
       await db.query("insert into communication_preferences values($1,$2,'opted_out',null,null)",[org,lead]);
@@ -73,6 +84,7 @@ test('Indian contact reservations and signed status storage on isolated PostgreS
       const voice=()=>reserve(org,target,attempt,null,'bolna');
       assert.equal(await voice(),false);
       await db.query("insert into ai_call_jobs values($1,$2,$3,'dispatching',1,'manual',true)",[job,org,lead]);
+      await db.query("update ai_call_jobs set created_by=$1,phone_number=$2,call_context=jsonb_build_object('requested_via','india_pilot_confirmation')",[actor,target]);
       await db.query("insert into ai_call_attempts values($1,$2,'dispatching',$3)",[attempt,org,job]);
       assert.equal(await voice(),false);
       await db.query("insert into ai_call_consents(organization_id,lead_id,phone_number,consent_type,consent_status) values($1,$2,$3,'outbound_ai_call','granted')",[org,lead,target]);
@@ -88,6 +100,8 @@ test('Indian contact reservations and signed status storage on isolated PostgreS
       const claim=async id=>(await one("select (claim_india_pilot($1,$2,$3,'test')).id",[org,id,target])).id;
       assert.equal(await claim(conn),null);
       await db.query("update ai_call_jobs set call_context=jsonb_build_object('requested_via','india_pilot_confirmation') where id=$1",[job]);
+      assert.equal(await claim(conn),null);
+      await db.query("update ai_call_jobs set created_by=$1 where id=$2",[actor,job]);
       assert.equal(await claim(randomUUID()),null);
       assert.equal(await claim(conn),job);
       assert.equal(await claim(conn),null);

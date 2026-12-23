@@ -38,7 +38,8 @@ export async function syncQualification(org: string, buyer: string) {
     },{onConflict:"organization_id,phone_number,suppression_type"});
     if (suppressed.error) throw new Error("Review suppression");
   } else if (!failed) {
-    await processAiCallQualification({organizationId:org,callAttemptId:held.id,providerConnectionId:c.connection,providerCallId:executionId});
+    const qualification = await processAiCallQualification({organizationId:org,callAttemptId:held.id,providerConnectionId:c.connection,providerCallId:executionId});
+    if (!qualification.processed) throw new Error("Qualification needs manual review");
     await routeAiCallQualification(held.id);
   }
   const completed = await db.rpc("complete_ai_call_attempt", {

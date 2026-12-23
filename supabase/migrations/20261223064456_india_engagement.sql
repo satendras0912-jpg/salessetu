@@ -35,8 +35,17 @@ begin
   select * into l from public.leads where id=buyer and organization_id=org and deleted_at is null for update;
   if not found or l.lead_status in ('archived','invalid','duplicate','lost','booked','unqualified')
     or l.consent_status='withdrawn' or l.duplicate_of_lead_id is not null then return false; end if;
+  -- Service workers bypass RLS. Recheck the workspace and the approving owner
+  -- at reservation time, including after a job has already been queued.
+  if not exists(select from public.organizations o where o.id=org and o.status='active')
+    or (select r.decision from public.lead_manual_validation_reviews r
+      where r.organization_id=org and r.lead_id=buyer
+      order by r.reviewed_at desc,r.id desc limit 1) is distinct from 'approved'
+    then return false; end if;
   if medium='whatsapp' then
     if l.do_not_whatsapp is distinct from false or l.consent_status is distinct from 'granted'
+      or not exists(select from public.organization_members m where m.organization_id=org
+        and m.user_id=actor and m.is_owner and m.membership_status='active')
       or actor is null or length(trim(coalesce(evidence,''))) not between 10 and 300
       or template_name is null or template_name !~ '^[a-z0-9_]{1,128}$'
       or public.normalize_ai_call_phone(l.whatsapp_number,'+91') is distinct from dest
@@ -46,7 +55,10 @@ begin
       or not exists(select 1 from public.ai_call_attempts a join public.ai_call_jobs j on j.id=a.call_job_id
         where a.id=request_id and a.organization_id=org and j.organization_id=org and j.lead_id=buyer
         and a.status='dispatching' and j.status='dispatching' and j.attempt_count=1
-        and j.source_type='manual' and j.dispatch_requires_reconciliation)
+        and j.source_type='manual' and j.dispatch_requires_reconciliation
+        and j.phone_number=dest and j.call_context->>'requested_via'='india_pilot_confirmation'
+        and exists(select from public.organization_members m where m.organization_id=org
+          and m.user_id=j.created_by and m.is_owner and m.membership_status='active'))
       then return false; end if;
     select * into latest from public.ai_call_consents c where c.organization_id=org
       and c.consent_type='outbound_ai_call' and public.normalize_ai_call_phone(c.phone_number,'+91')=dest
@@ -132,6 +144,8 @@ begin
     where j.organization_id=org and j.provider_connection_id=connection_id and j.phone_number=test_phone
       and j.status='queued' and j.source_type='manual' and j.attempt_count=0 and j.maximum_attempts>0
       and j.call_context->>'requested_via'='india_pilot_confirmation'
+      and exists(select from public.organizations o join public.organization_members m on m.organization_id=o.id
+        where o.id=org and o.status='active' and m.user_id=j.created_by and m.is_owner and m.membership_status='active')
       and not j.dispatch_requires_reconciliation and j.created_at>now()-interval '15 minutes'
       and coalesce(j.scheduled_at,now())<=now() and (j.expires_at is null or j.expires_at>now())
     order by j.created_at asc for update skip locked limit 1;

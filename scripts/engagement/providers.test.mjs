@@ -1,31 +1,7 @@
-import {readFileSync} from 'node:fs';
-import vm from 'node:vm';
-import ts from 'typescript';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-
-const target = '+919000000000';
-const env = {ENGAGEMENT_ORG_ID:'org',WA_PHONE_NUMBER_ID:'123',WA_BUSINESS_ACCOUNT_ID:'456',
-  WA_APP_SECRET:'x'.repeat(32),WA_VERIFY_TOKEN:'y'.repeat(32),WA_GRAPH_VERSION:'v23.0',WA_TEMPLATE_NAME:'buyer_update',
-  WA_TEMPLATE_LANGUAGE:'hi',WA_ACCESS_TOKEN:'test',WA_TEST_RECIPIENT:target,WA_PILOT_ENABLED:'true',
-  BOLNA_AGENT_ID:'agent-001',BOLNA_CONNECTION_ID:'connection',BOLNA_API_KEY:'test',BOLNA_TEST_RECIPIENT:target,
-  BOLNA_FROM_NUMBER:'+911100000000',BOLNA_PILOT_ENABLED:'true'};
-function harness(overrides={},reply={}) {
-  const calls=[];
-  function load(path) {
-    const exports = {};
-    vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../../lib/'+path+'.ts',import.meta.url),'utf8'),{
-      compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
-    }).outputText,{exports,Buffer,AbortSignal,process:{env:{...env,...overrides}},
-      require(name){if(name==='node:crypto')return crypto;if(name.endsWith('phone'))return load('engagement/phone');if(name!=='server-only')throw Error(name);},
-      async fetch(url,opts){calls.push({url,opts});return {ok:true,json:async()=>reply};}
-    });
-    return exports;
-  }
-  const wa=load('engagement/whatsapp'), voice=load('ai-calling/providers/bolna');
-  return {wa,voice,calls,adapter:()=>new voice.BolnaAdapter('org','connection')};
-}
+import { harness,target,env } from './provider-fixture.mjs';
 const call={phoneNumber:target,fromPhoneNumber:env.BOLNA_FROM_NUMBER,attemptId:'attempt',recordCall:false};
 test('India calling and WhatsApp fail closed for other tenants, caller IDs, recipients or disabled settings',async()=>{
   const h=harness();

@@ -698,7 +698,7 @@ export default async function LeadDetailPage({
       resolvedSearchParams,
     );
 
-  const voiceEnabled = canQueueIndiaCall(organizationId,lead.phone) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
+  const voiceEnabled = isOwner && canQueueIndiaCall(organizationId,lead.phone) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
   const wa = whatsappConfig(organizationId);
   const waReady = wa && wa.target === indianMobile(lead.whatsappNumber) && !lead.doNotWhatsapp && lead.consentStatus === "granted";
   let history: History[] | null = null;
@@ -761,7 +761,7 @@ export default async function LeadDetailPage({
         />
       ) : null}
 
-      {isOwner && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
+      {isOwner && organizationId === process.env.ENGAGEMENT_ORG_ID && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
         voice={Boolean(bolnaConfig(organizationId))} template={waReady ? wa.name+" ("+wa.language+")" : null} />}
       {voiceEnabled ? <LeadAiCallDispatchCard
         leadId={lead.id}
@@ -771,9 +771,7 @@ export default async function LeadDetailPage({
           lead.normalizedPhone?.trim() ||
           lead.phone?.trim(),
         )}
-      /> : <p className="rounded-xl border border-slate-700 p-4 text-slate-300">
-        AI calls are paused for this lead. A verified Indian caller, an approved pilot recipient and call consent are required.
-      </p>}
+      /> : null}
 
       <LeadOperationalOverview
         context={operationalContext}
