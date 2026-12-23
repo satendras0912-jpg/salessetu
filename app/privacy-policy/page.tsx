@@ -10,7 +10,7 @@ export default function PrivacyPolicy() {
         </h2>
         <p className="text-gray-300 leading-relaxed">
           We collect your name, phone number, project details, and location 
-          submitted through demo forms. This data helps us automate lead handling.
+          and campaign attribution information submitted with demo enquiries.
         </p>
       </section>
 
@@ -19,8 +19,7 @@ export default function PrivacyPolicy() {
           How We Use Your Data
         </h2>
         <p className="text-gray-300 leading-relaxed">
-          Data is used to schedule demos, automate AI qualification calls, 
-          and improve service performance.
+          We use demo enquiries to arrange a callback. AI calls and WhatsApp follow-ups require separate permission.
         </p>
       </section>
 
@@ -29,8 +28,9 @@ export default function PrivacyPolicy() {
           Data Security
         </h2>
         <p className="text-gray-300 leading-relaxed">
-          All information is transmitted via secure encrypted channels. 
-          We do not sell or share user data with third parties.
+          When enabled, Bolna processes calling information and Meta processes WhatsApp messages.
+          SalesSetu can store call answers, contact permissions, message replies and delivery updates for follow-up.
+          You can ask the caller to stop or reply STOP on WhatsApp.
         </p>
       </section>
 
@@ -39,7 +39,7 @@ export default function PrivacyPolicy() {
           Contact
         </h2>
         <p className="text-gray-300">
-          For privacy concerns: support@salessetu.in
+          To request access, correction, withdrawal or deletion, email <a href="mailto:support@salessetu.in" className="underline">support@salessetu.in</a>.
         </p>
       </section>
 

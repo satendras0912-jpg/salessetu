@@ -1,12 +1,4 @@
 export default function sitemap() {
-  return [
-    {
-      url: "https://salessetu.in",
-      lastModified: new Date(),
-    },
-    {
-      url: "https://salessetu.in/real-estate-sales-acceleration",
-      lastModified: new Date(),
-    },
-  ];
+  return ["", "/real-estate-sales-acceleration", "/real-estate-lead-automation", "/contact", "/privacy-policy", "/terms"]
+    .map(path => ({ url: "https://www.salessetu.in" + path }));
 }

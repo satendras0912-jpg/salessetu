@@ -1,3 +1,4 @@
+import { indianMobile } from "@/lib/engagement/phone";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -48,15 +49,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.values(body).some(value => typeof value === "string" && value.length > 2048)) {
+    return NextResponse.json({ ok: false, error: "Invalid submission." }, { status: 400 });
+  }
   const name = readRequiredText(body.name);
-  const phone = readRequiredText(body.phone);
+  const phone = indianMobile(body.phone);
   const project = readRequiredText(body.project);
   const location = readRequiredText(body.location);
   const source = readOptionalText(body.source, "Website");
   const medium = readOptionalText(body.medium, "Organic");
   const campaign = readOptionalText(body.campaign, "Direct");
 
-  if (!name || !phone || !project || !location || body.consent !== true) {
+  if (!name || !phone || !project || !location || [name, project, location].some(value => value.length > 120) || body.consent !== true) {
     return NextResponse.json(
       { ok: false, error: "Complete the required fields and consent." },
       { status: 400 },
@@ -93,7 +98,8 @@ export async function POST(request: NextRequest) {
         route_key: captureRouteKey,
         capture_route_key: captureRouteKey,
         consent: true,
-        consent_source: "salessetu_marketing_demo_form",
+        consent_source: "salessetu_demo_human_callback",
+        consent_scope: "human_demo_callback_only",
         consent_captured_at: new Date().toISOString(),
       }),
       redirect: "error",

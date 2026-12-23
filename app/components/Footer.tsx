@@ -61,15 +61,15 @@ export default function Footer() {
           </h4>
 
           <p className="text-gray-400 text-sm mb-6">
-            Automate your lead follow-up and close more deals in 30 seconds.
+            Walk through an enquiry with our team.
           </p>
 
-          <a
-            href="#demo"
+          <Link
+            href="/#demo"
             className="inline-block bg-cyan-500 hover:bg-cyan-600 text-black px-6 py-3 rounded-lg text-sm font-medium transition duration-300"
           >
-            Book Demo
-          </a>
+            Request demo
+          </Link>
         </div>
 
       </div>

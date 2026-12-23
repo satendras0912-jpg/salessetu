@@ -16,6 +16,7 @@ export default function VisualSalesDashboard({ data, organizationName }: { data:
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const [location, setLocation] = useState("all");
+  const [focus, setFocus] = useState<"unassigned" | "contact">("unassigned");
   const [stage, setStage] = useState<SalesStage>("all");
   const [queue, setQueue] = useState<SalesQueue>("today");
   const model = summarizeSalesVisuals(data, location);
@@ -60,6 +61,28 @@ export default function VisualSalesDashboard({ data, organizationName }: { data:
             { title: "Visits to coordinate", value: String(model.upcomingVisits.length), note: `${model.visits.filter(visit => visit.status === 'completed').length} visits completed`, color: "from-emerald-400" },
           ].map(metric => <article key={metric.title} className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 p-5"><div className={`absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r ${metric.color} to-transparent`} /><p className="text-sm text-slate-300">{metric.title}</p><p className="mt-3 text-3xl font-semibold tabular-nums">{metric.value}</p><p className="mt-2 text-sm text-slate-400">{metric.note}</p></article>)}
         </div>
+        <section className={panel} aria-label="Lead follow-up priorities">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-xl font-semibold">Needs attention</h2>
+            <Link className="text-sm text-amber-200 underline" href="/dashboard/follow-ups?view=overdue">Review overdue tasks ({model.queues.overdue.length})</Link>
+          </div>
+          <div className="my-4 flex flex-wrap gap-3">
+            {([["unassigned","No advisor"], ["contact","First contact unrecorded"]] as const).map(([key, title]) =>
+              <button key={key} type="button" aria-pressed={focus === key} onClick={() => setFocus(key)}
+                className={`rounded-xl border px-4 py-3 text-sm ${focus === key ? "border-cyan-300 bg-cyan-400/10 text-cyan-200" : "border-slate-600"}`}>
+                {title} · {model.attention[key].length}
+              </button>)}
+          </div>
+          <p className="mb-3 text-sm text-slate-400">Hot buyers first, then oldest enquiries. Check activity before contacting a buyer.</p>
+          <div aria-live="polite" className="max-h-72 overflow-y-auto">
+            {model.attention[focus].map(lead => <Link key={lead.id} href={`/dashboard/leads/${lead.id}`}
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-700 py-3 hover:text-cyan-200">
+              <span>{lead.full_name} · {lead.preferred_location}</span>
+              <span className="text-sm text-cyan-200">{label(lead.lead_temperature ?? "Unrated")} · {time(lead.created_at)} IST →</span>
+            </Link>)}
+            {!model.attention[focus].length && <p>No open enquiries in this group.</p>}
+          </div>
+        </section>
         <div className="grid gap-5 xl:grid-cols-[1.15fr_1fr]">
           <section className={panel} aria-label="Interactive buyer funnel">
             <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">Buyer journey</h2><span className="rounded-full bg-cyan-400/10 px-3 py-1 text-sm text-cyan-200">Click a stage</span></div>
@@ -91,7 +114,7 @@ export default function VisualSalesDashboard({ data, organizationName }: { data:
         </div>
         <section className={panel} aria-live="polite" aria-label="Buyers in selected funnel stage">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">{selectedFunnel.label}: {focusedLeads.length} buyers</h2><p className="mt-2 text-sm text-slate-400">{focusedLeads.length > 12 ? `Showing 12 of ${focusedLeads.length} buyers. Open lead operations for the full list.` : "Open a buyer to explore the next sales decision."}</p></div><Link href="/dashboard/leads" className="text-sm font-medium text-cyan-300 underline underline-offset-4">All lead operations</Link></div>
-          {focusedLeads.length ? <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{focusedLeads.slice(0, 12).map(lead => <Link key={lead.id} href={`/dashboard/leads/${lead.id}`} className="rounded-2xl border border-slate-700 bg-slate-950/60 p-4 transition hover:border-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-300"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{lead.full_name ?? "Buyer name unavailable"}</h3><span className={`rounded-full px-2.5 py-1 text-xs ${lead.lead_temperature === 'hot' ? 'bg-rose-400/10 text-rose-300' : 'bg-slate-800 text-slate-300'}`}>{label(lead.lead_temperature ?? 'Unrated')}</span></div><p className="mt-3 text-sm text-slate-300">{lead.preferred_location ?? "Location pending"} · {money(salesAmount(lead.budget_max))}</p><div className="mt-3 flex items-center justify-between gap-2 text-sm"><span className="text-cyan-200">{label(lead.lead_status)}</span><span className="text-slate-400">Score {lead.qualification_score ?? '—'}</span></div></Link>)}</div> : <p className="mt-5 rounded-xl border border-dashed border-slate-700 p-6 text-base text-slate-300">No buyers at this stage yet. Choose another stage to explore the current opportunities.</p>}
+          {focusedLeads.length ? <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{focusedLeads.slice(0, 12).map(lead => <Link key={lead.id} href={`/dashboard/leads/${lead.id}`} className="rounded-2xl border border-slate-700 bg-slate-950/60 p-4 transition hover:border-cyan-400 focus-visible:outline-2 focus-visible:outline-cyan-300"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{lead.full_name ?? "Buyer name unavailable"}</h3><span className={`rounded-full px-2.5 py-1 text-xs ${lead.lead_temperature === 'hot' ? 'bg-rose-400/10 text-rose-300' : 'bg-slate-800 text-slate-300'}`}>{label(lead.lead_temperature ?? 'Unrated')}</span></div><p className="mt-3 text-sm text-slate-300">{lead.preferred_location ?? "Location pending"} · {lead.budget_max == null ? "Budget pending" : money(salesAmount(lead.budget_max))}</p><div className="mt-3 flex items-center justify-between gap-2 text-sm"><span className="text-cyan-200">{label(lead.lead_status)}</span><span className="text-slate-400">Score {lead.qualification_score ?? '—'}</span></div></Link>)}</div> : <p className="mt-5 rounded-xl border border-dashed border-slate-700 p-6 text-base text-slate-300">No buyers at this stage yet. Choose another stage to explore the current opportunities.</p>}
         </section>
         <section className={panel} aria-label="Visual deal pipeline">
           <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-semibold">Deal pipeline</h2><p className="mt-2 text-sm text-slate-400">INR quoted or agreed value · weighted outlook {money(model.weightedValue)}</p></div><Link href="/dashboard/deals" className="text-sm font-medium text-cyan-300 underline underline-offset-4">Open deal room</Link></div>

@@ -144,3 +144,14 @@ test('permission denial or missing active membership prevents every database cal
   }
 });
 
+
+test('attention lists honour location, omit closed records and prioritize hot buyers', () => {
+  const leads = ['old','new','hot','lost','elsewhere'].map((id,i) => ({
+    ...lead(id, i===4?'Delhi':'Noida'), created_at:new Date(i*10000).toISOString(),
+    lead_status: i===3?'lost':'new', lead_temperature:i===2?'hot':'warm',
+    first_contacted_at:i===0?fixture.generatedAt:null, assigned_to:i===1?'rep':null
+  }));
+  const { attention } = summarizeSalesVisuals({...fixture,leads}, 'Noida');
+  assert.deepEqual(Array.from(attention.unassigned,x=>x.id),['hot','old']);
+  assert.deepEqual(Array.from(attention.contact,x=>x.id),['hot','new']);
+});

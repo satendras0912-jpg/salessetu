@@ -12,7 +12,7 @@ export type SalesDashboardSnapshot =
   | { status: "limited" | "unavailable" };
 
 const tables = [
-  { name: "leads", fields: "id,full_name,first_name,last_name,lead_status,lead_temperature,qualification_status,qualification_score,ai_qualified,geo_tag,preferred_location,preferred_city,budget_min,budget_max,assigned_to,lead_source_id", softDelete: true },
+  { name: "leads", fields: "id,full_name,first_name,last_name,lead_status,lead_temperature,qualification_status,qualification_score,ai_qualified,geo_tag,preferred_location,preferred_city,budget_min,budget_max,created_at,first_contacted_at,assigned_to,lead_source_id", softDelete: true },
   { name: "follow_up_tasks", fields: "id,lead_id,title,status,due_at", softDelete: true },
   { name: "site_visits", fields: "id,lead_id,title,status,project_name,scheduled_start_at,outcome", softDelete: true },
   { name: "deals", fields: "id,lead_id,status,quoted_price_snapshot,agreed_price,booking_probability,next_action_at,currency_code", softDelete: true },

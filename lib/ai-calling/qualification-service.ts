@@ -16,6 +16,7 @@ import {
 } from "@/lib/supabase/admin";
 
 type ProcessQualificationInput = {
+  organizationId?: string;
   callAttemptId: string;
   providerCallId: string;
   providerConnectionId: string;
@@ -328,6 +329,8 @@ export async function processAiCallQualification(
 
   const adapter =
     createAiCallProvider({
+      organizationId: input.organizationId,
+      connectionId: input.providerConnectionId,
       providerCode:
         provider.provider_code,
 
@@ -369,9 +372,10 @@ export async function processAiCallQualification(
         question,
         index,
       ) => {
-        const answer =
-          analysis.answers[index] ??
-          null;
+        const extracted = analysis.answers[index] ?? null;
+        const allowed = question.validation_rules?.allowed_values ?? question.options;
+        const answer = provider.provider_code === "bolna" && question.question_type === "single_choice" &&
+          (!Array.isArray(allowed) || !allowed.includes(extracted)) ? null : extracted;
 
         return {
           question_code:
@@ -398,6 +402,9 @@ export async function processAiCallQualification(
       },
     );
 
+  if (provider.provider_code === "bolna" && !responses.some(row => row.normalized_answer != null)) {
+    throw new Error("Review the Bolna extraction codes.");
+  }
   const {
     error: responseError,
   } = await admin.rpc(

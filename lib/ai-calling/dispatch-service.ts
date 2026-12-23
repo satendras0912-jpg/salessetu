@@ -16,6 +16,7 @@ import type {
 } from "./providers/contract";
 
 type ClaimedJob = {
+  lead_id: string;
   id: string;
   organization_id: string;
   provider_connection_id: string;
@@ -67,6 +68,7 @@ type CallAttempt = {
 };
 
 export type DispatchNextAiCallInput = {
+  indiaPilot?: { connection: string; target: string; from: string };
   workerId: string;
   webhookBaseUrl: string;
   organizationId?: string | null;
@@ -223,7 +225,10 @@ export async function dispatchNextAiCall(
   const {
     data: claimedJobData,
     error: claimError,
-  } = await admin.rpc(
+  } = input.indiaPilot ? await admin.rpc("claim_india_pilot", {
+    org: input.organizationId, connection_id:input.indiaPilot.connection,
+    test_phone:input.indiaPilot.target, worker: workerId,
+  }) : await admin.rpc(
     "claim_ai_call_job",
     {
       requested_worker_id:
@@ -243,7 +248,7 @@ export async function dispatchNextAiCall(
     );
   }
 
-  if (!claimedJobData) {
+  if (!claimedJobData?.id) {
     return {
       status: "empty",
     };
@@ -282,6 +287,7 @@ export async function dispatchNextAiCall(
           "id",
           job.provider_connection_id,
         )
+        .eq("organization_id", job.organization_id)
         .single(),
 
       admin
@@ -304,6 +310,7 @@ export async function dispatchNextAiCall(
           "id",
           job.script_template_id,
         )
+        .eq("organization_id", job.organization_id)
         .single(),
     ]);
 
@@ -425,24 +432,14 @@ export async function dispatchNextAiCall(
         variables,
       );
 
-        const webhookSecret =
-      resolveAiCallSecret(
-        connection
-          .webhook_secret_reference,
-      );
-
-    const webhookToken =
-      createBlandWebhookToken(
-        connection.id,
-        webhookSecret,
-      );
-
-    const webhookUrl =
-      buildWebhookUrl(
-        input.webhookBaseUrl,
-        connection.id,
-        webhookToken,
-      );
+    const isBolna = provider.provider_code === "bolna";
+    if (input.indiaPilot && (!isBolna || input.organizationId !== job.organization_id ||
+        input.indiaPilot.connection !== connection.id || input.indiaPilot.from !== connection.outbound_phone_number ||
+        input.indiaPilot.target !== job.phone_number || script.allow_recording)) {
+      throw new Error("This job is outside the approved Indian pilot.");
+    }
+    const webhookUrl = isBolna ? "" : buildWebhookUrl(input.webhookBaseUrl, connection.id,
+      createBlandWebhookToken(connection.id, resolveAiCallSecret(connection.webhook_secret_reference)));
 
     const providerRequest: JsonObject = {
       provider_code:
@@ -461,8 +458,7 @@ export async function dispatchNextAiCall(
         job.language_code ||
         connection.default_language_code,
 
-      webhook_url:
-        webhookUrl,
+      result_source: isBolna ? "execution_lookup" : "webhook",
 
       maximum_duration_seconds:
         script.maximum_call_duration_seconds,
@@ -502,6 +498,8 @@ export async function dispatchNextAiCall(
 
     const adapter =
       createAiCallProvider({
+        organizationId: job.organization_id,
+        connectionId: connection.id,
         providerCode:
           provider.provider_code,
 
@@ -532,6 +530,13 @@ export async function dispatchNextAiCall(
       };
     }
 
+    if (isBolna) {
+      const reservation = await admin.rpc("reserve_india_contact", {
+        org: job.organization_id, buyer: job.lead_id, dest: job.phone_number,
+        medium: "bolna", request_id: attempt.id, actor: null, template_name: null, evidence: null,
+      });
+      if (reservation.error || reservation.data !== true) throw new Error("Call held for review.");
+    }
     const dispatchResult =
       await adapter.dispatchCall({
         attemptId:
@@ -602,7 +607,7 @@ export async function dispatchNextAiCall(
 
     if (initiatedError) {
       throw new Error(
-        `Bland call started, but initiation could not be recorded: ${initiatedError.message}`,
+        `Call started, but initiation could not be recorded: ${initiatedError.message}`,
       );
     }
 

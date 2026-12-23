@@ -1,3 +1,5 @@
+import { bolnaConfig, canQueueIndiaCall } from "./providers/bolna";
+import { indianMobile } from "../engagement/phone";
 import {
   createClient,
 } from "@/lib/supabase/server";
@@ -35,7 +37,7 @@ function requireUuid(
   return normalized;
 }
 
-async function getActiveConfiguration(): Promise<ActiveConfiguration> {
+async function getActiveConfiguration(organizationId: string): Promise<ActiveConfiguration> {
   const supabase = await createClient();
 
   const [
@@ -45,13 +47,17 @@ async function getActiveConfiguration(): Promise<ActiveConfiguration> {
   ] = await Promise.all([
     supabase
       .from("ai_call_provider_connections")
-      .select("id")
+      .select("id, outbound_phone_number, ai_call_providers!inner(provider_code)")
+      .eq("ai_call_providers.provider_code","bolna")
+      .eq("id", bolnaConfig(organizationId)?.connection ?? "")
+      .eq("organization_id", organizationId)
       .eq("status", "active")
       .limit(2),
 
     supabase
       .from("ai_call_script_templates")
       .select("id")
+      .eq("organization_id", organizationId)
       .eq("status", "active")
       .eq("script_type", "qualification")
       .limit(2),
@@ -59,6 +65,7 @@ async function getActiveConfiguration(): Promise<ActiveConfiguration> {
     supabase
       .from("ai_call_qualification_schemas")
       .select("id")
+      .eq("organization_id", organizationId)
       .eq("status", "active")
       .limit(2),
   ]);
@@ -81,7 +88,7 @@ async function getActiveConfiguration(): Promise<ActiveConfiguration> {
     );
   }
 
-  if (connectionResult.data.length !== 1) {
+  if (connectionResult.data.length !== 1 || connectionResult.data[0].outbound_phone_number !== bolnaConfig(organizationId)?.from) {
     throw new Error(
       "Exactly one active AI provider connection is required.",
     );
@@ -151,7 +158,7 @@ export async function queueLeadAiCall(
       first_name,
       last_name,
       phone,
-      normalized_phone
+      normalized_phone, do_not_call, deleted_at, consent_status
     `)
     .eq("id", leadId)
     .eq(
@@ -166,13 +173,11 @@ export async function queueLeadAiCall(
     );
   }
 
-  const phoneNumber =
-    lead.normalized_phone?.trim() ||
-    lead.phone?.trim();
+  const phoneNumber = indianMobile(lead.phone);
 
-  if (!phoneNumber) {
+  if (!phoneNumber || !canQueueIndiaCall(organizationId, phoneNumber) || lead.deleted_at || lead.do_not_call || lead.consent_status === "withdrawn") {
     throw new Error(
-      "This lead does not have a callable phone number.",
+      "Calling is paused or this number is outside the approved pilot.",
     );
   }
 
@@ -192,7 +197,7 @@ export async function queueLeadAiCall(
       .join(" ") || null;
 
   const configuration =
-    await getActiveConfiguration();
+    await getActiveConfiguration(organizationId);
 
   const {
     data,
@@ -244,7 +249,7 @@ export async function queueLeadAiCall(
       requested_call_context: {
         source: "lead_detail",
         requested_via:
-          "manual_confirmation",
+          "india_pilot_confirmation",
       },
 
       requested_source_type:

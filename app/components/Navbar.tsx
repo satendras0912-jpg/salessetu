@@ -5,7 +5,7 @@ import Link from "next/link";
 export default function Navbar() {
   return (
     <header className="fixed top-0 left-0 w-full z-50 bg-[#0A0A0A]/80 backdrop-blur-md border-b border-gray-800">
-      <div className="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center">
+      <div className="max-w-6xl mx-auto px-3 py-4 sm:px-6 flex justify-between items-center">
 
         {/* Logo */}
         <Link href="/" className="text-white text-xl font-semibold">
@@ -14,27 +14,28 @@ export default function Navbar() {
 
         {/* Nav Links */}
         <nav className="hidden md:flex gap-8 text-sm text-gray-400">
-          <a href="#how-it-works" className="hover:text-white transition">
+          <Link href="/#how-it-works" className="hover:text-white transition">
             How It Works
-          </a>
+          </Link>
 
-          <a href="#demo" className="hover:text-white transition">
-            Book Demo
-          </a>
+          <Link href="/#plans" className="hover:text-white transition">
+            Pricing
+          </Link>
 
           <Link href="/contact" className="hover:text-white transition">
             Contact
           </Link>
         </nav>
 
-        {/* CTA Button */}
-        <a
-          href="#demo"
-          className="bg-cyan-500 hover:bg-cyan-600 text-black font-medium px-5 py-2 rounded-lg transition shadow-lg shadow-cyan-500/20 text-sm"
+        <div className="flex items-center gap-4">
+        <Link href="/login" className="text-sm font-medium text-white hover:text-cyan-300">Sign in</Link>
+        <Link
+          href="/#demo"
+          className="bg-cyan-500 hover:bg-cyan-600 text-black font-medium px-3 py-2 rounded-lg transition shadow-lg shadow-cyan-500/20 text-sm"
         >
-          Get Started
-        </a>
-
+          Request demo
+        </Link>
+        </div>
       </div>
     </header>
   );
