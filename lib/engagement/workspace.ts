@@ -1,4 +1,5 @@
 import "server-only";
+import { tenantRoute } from "./embedded";
 import { redirect } from "next/navigation";
 import { requirePermissionAccess } from "@/lib/auth/access-control";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -29,7 +30,7 @@ export async function owner() {
   };
 }
 export async function channel(org: string) {
-  const route = workspaceRoute(org);
+  const route = await tenantRoute(org);
   const { data, error } = await createAdminClient()
     .from("whatsapp_accounts")
     .select(
@@ -49,14 +50,14 @@ export async function channel(org: string) {
   return {
     account: data,
     paired,
-    active: !!(paired && data?.send_enabled && whatsappConfig(org)),
+    active: !!(paired && data?.send_enabled && whatsappConfig(org, route)),
     canSync: !!(paired && route?.token),
-    canEnable: !!(paired && data?.synced_at && whatsappConfig(org)),
+    canEnable: !!(paired && data?.synced_at && whatsappConfig(org, route)),
     canConnect: !!(!data && route?.number && route.token),
   };
 }
 export async function availableTemplates(org: string, phone: string | null) {
-  if (!canSendTo(org, phone)) return [];
+  if (!canSendTo(org, phone, await tenantRoute(org))) return [];
   const status = await channel(org);
   if (!status.active) return [];
   const { data, error } = await createAdminClient()
@@ -75,8 +76,8 @@ export async function approvedSelection(
   phone: string | null,
   selection: string,
 ) {
-  const route = whatsappConfig(org);
-  if (!phone || !route || !canSendTo(org, phone)) return null;
+  const route = whatsappConfig(org, await tenantRoute(org));
+  if (!phone || !route || !canSendTo(org, phone, route)) return null;
   const selected = (await availableTemplates(org, phone)).find(
     (t) => t.id + "@" + t.updated_at === selection,
   );

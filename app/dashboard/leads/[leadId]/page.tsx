@@ -1,6 +1,6 @@
 import { localPilotReady } from "@/lib/voice/tenant";
 import { canQueueIndiaCall, bolnaConfig } from "@/lib/ai-calling/providers/bolna";
-import { workspaceRoute } from "@/lib/engagement/whatsapp";
+import { tenantRoute } from "@/lib/engagement/embedded";
 import { availableTemplates } from "@/lib/engagement/workspace";
 import { indianMobile } from "@/lib/engagement/phone";
 import EngagementPanel, {type History} from "@/components/leads/EngagementPanel";
@@ -703,7 +703,7 @@ export default async function LeadDetailPage({
   const voiceEnabled = isOwner && canQueueIndiaCall(organizationId,lead.phone) && await localPilotReady(organizationId) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
   const templates = isOwner && !lead.doNotWhatsapp && lead.consentStatus === "granted"
     ? await availableTemplates(organizationId,indianMobile(lead.whatsappNumber)).catch(()=>[]) : [];
-  const hasChannels = isOwner && Boolean(workspaceRoute(organizationId) || bolnaConfig(organizationId));
+  const hasChannels = isOwner && Boolean(await tenantRoute(organizationId).catch(()=>null) || bolnaConfig(organizationId));
   let history: History[] | null = null;
   if (hasChannels) {
     try {

@@ -105,10 +105,13 @@ export function workspaceRoute(org: string) {
     return null;
   }
 }
-export function whatsappConfig(org: string) {
-  const r = workspaceRoute(org);
+export function whatsappConfig(
+  org: string,
+  r: WhatsAppRoute | null = workspaceRoute(org),
+) {
   if (
     !r?.token ||
+    r.org !== org ||
     !r.enabled ||
     (r.sandbox
       ? !r.target || process.env.WA_PILOT_ENABLED !== "true"
@@ -117,8 +120,12 @@ export function whatsappConfig(org: string) {
     return null;
   return { ...r, token: r.token };
 }
-export function canSendTo(org: string, phone: string | null) {
-  const r = whatsappConfig(org);
+export function canSendTo(
+  org: string,
+  phone: string | null,
+  route: WhatsAppRoute | null = workspaceRoute(org),
+) {
+  const r = whatsappConfig(org, route);
   return !!(
     r &&
     phone &&
@@ -133,11 +140,12 @@ export async function sendFollowup(
   number: string,
   requestId: string,
   template: ApprovedTemplate,
+  route: WhatsAppRoute | null = workspaceRoute(org),
 ) {
-  const c = whatsappConfig(org);
+  const c = whatsappConfig(org, route);
   if (
     !c ||
-    !canSendTo(org, number) ||
+    !canSendTo(org, number, route) ||
     !template ||
     !validName(template.name) ||
     !validLanguage(template.language)

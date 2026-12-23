@@ -3,6 +3,8 @@ import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { owner, channel, testPermit, waPage } from "@/lib/engagement/workspace";
+import EmbeddedSignup from "./EmbeddedSignup";
+import { rollout } from "@/lib/engagement/embedded";
 import { manageWhatsApp } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -553,6 +555,7 @@ async function NumberSetup({
 }) {
   const grant = await testPermit(org, actor, status);
   const a = status.account;
+  const signup = !a && !status.canConnect ? rollout(org) : null;
   const request = await createAdminClient()
     .from("whatsapp_requests")
     .select("requested_number")
@@ -560,11 +563,17 @@ async function NumberSetup({
     .maybeSingle();
   if (request.error) return fail;
   const number = request.data?.requested_number;
+  const eligible = signup && (!number || number === signup.number);
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <section className={card + " space-y-4"}>
         <h2 className="text-lg font-semibold">Sending number</h2>
-        {a ? (
+        {eligible && signup ? (
+          <p className="text-slate-300">
+            Use Connect with Meta to verify {phoneLabel(signup.number)}. No
+            messages are sent during registration.
+          </p>
+        ) : a ? (
           <>
             <p className="text-2xl font-medium">
               {phoneLabel(a.display_number)}
@@ -583,8 +592,8 @@ async function NumberSetup({
             </p>
             {!status.canSync && (
               <p className="text-sm leading-6 text-amber-200">
-                The server needs a matching Meta access token for template sync
-                and sending.
+                Meta access is missing or expired. Ask support to renew it
+                before syncing templates or sending.
               </p>
             )}
             {grant && (
@@ -689,6 +698,22 @@ async function NumberSetup({
         )}
       </section>
       <section className={card + " space-y-4"}>
+        {eligible && signup ? (
+          <EmbeddedSignup key={org} org={org} number={signup.number} />
+        ) : (
+          <div className="space-y-2 rounded-xl border border-slate-600 p-4">
+            <h3 className="font-semibold">Connect with Meta</h3>
+            <p className="text-sm text-slate-300">
+              {a
+                ? !a.enabled
+                  ? "Setup needs review. Do not register again. Contact support."
+                  : a.sandbox
+                    ? "Test number protected. Embedded Signup cannot replace this number or transfer an existing provider."
+                    : "A number is already linked. New signups cannot replace it."
+                : "Embedded Signup is not enabled for this workspace. Request setup for a new number. Your existing provider stays unchanged."}
+            </p>
+          </div>
+        )}
         <h2 className="text-lg font-semibold">How this workspace works</h2>
         <ol className="list-decimal space-y-3 pl-5 text-slate-300">
           <li>

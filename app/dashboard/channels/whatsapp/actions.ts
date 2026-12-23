@@ -1,4 +1,5 @@
 "use server";
+import { tenantRoute } from "@/lib/engagement/embedded";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,7 +11,6 @@ import {
   waPage,
 } from "@/lib/engagement/workspace";
 import {
-  workspaceRoute,
   testSandbox,
   fetchTemplates,
   validName,
@@ -97,7 +97,7 @@ async function update(org: string, actor: string, form: FormData) {
     return "discarded";
   }
   const status = await channel(org);
-  const r = workspaceRoute(org);
+  const r = await tenantRoute(org);
   if (task === "sandbox") {
     const grant = await testPermit(org, actor, status);
     if (
