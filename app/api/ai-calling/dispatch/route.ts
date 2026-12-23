@@ -1,3 +1,4 @@
+import { assertDispatchReady } from "@/lib/voice/tenant";
 import { bolnaConfig } from "@/lib/ai-calling/providers/bolna";
 import {
   randomUUID,
@@ -190,8 +191,13 @@ export async function POST(
   }
 
   const config = bolnaConfig(organizationId);
-  if (!config || process.env.BOLNA_PILOT_ENABLED !== "true") {
+  if (!config?.enabled || process.env.BOLNA_PILOT_ENABLED !== "true") {
     return NextResponse.json({ ok: false, error: "Indian calling pilot is off." }, {status: 503});
+  }
+  try {
+    await assertDispatchReady(organizationId,config);
+  } catch {
+    return NextResponse.json({ok:false,error:"Verify the workspace and calling line first."},{status:503});
   }
   const requestedWorkerId =
     typeof body.workerId === "string"

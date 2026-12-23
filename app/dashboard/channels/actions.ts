@@ -1,0 +1,138 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requirePermissionAccess } from "@/lib/auth/access-control";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { voiceRoute } from "@/lib/ai-calling/providers/bolna";
+import { setupFor, linkedParent, refresh } from "@/lib/voice/tenant";
+import {
+  hostedKyc,
+  checkLine,
+  parentConfig,
+  provision,
+} from "@/lib/voice/vobiz";
+
+const page = "/dashboard/channels";
+async function handle(
+  org: string,
+  actor: string,
+  email: string | null,
+  form: FormData,
+) {
+  const row = await setupFor(org);
+  if (!row) return page + "?notice=unavailable";
+  const db = createAdminClient();
+  const edit = (values: Record<string, unknown>) =>
+    db
+      .from("tenant_voice_setup")
+      .update(values)
+      .eq("organization_id", org)
+      .eq("enabled", true)
+      .eq("legal_name", row.legal_name)
+      .eq("entity_type", row.entity_type);
+  const action = form.get("step");
+  const now = new Date().toISOString();
+  if (action === "pause") {
+    const result = await edit({ pilot_authorized: false })
+      .select("organization_id")
+      .single();
+    if (result.error) throw Error("Pause unsuccessful");
+    return page + "?notice=paused";
+  }
+  if (
+    row.phase === "invited" &&
+    form.get("confirm") === "yes" &&
+    form.get("business") === row.legal_name
+  ) {
+    if (action === "prepare") {
+      const prepared = await edit({ prepared_by: actor, prepared_at: now })
+        .eq("phase", "invited")
+        .select("organization_id")
+        .single();
+      if (prepared.error) throw Error("Retry preparation");
+      return page + "?notice=prepared";
+    }
+    const parent = parentConfig();
+    if (action !== "start" || !email || !parent || row.prepared_by !== actor)
+      throw Error("Setup required");
+    const claim = await db.rpc("begin_voice_setup", { org, actor });
+    if (claim.error || claim.data !== true) throw Error("Check setup");
+    try {
+      const link = await provision(
+        parent,
+        org,
+        row.legal_name,
+        email,
+        row.entity_type,
+      );
+      const saved = await edit({ ...link, phase: "linked" })
+        .eq("phase", "creating")
+        .eq("initiated_by", actor)
+        .select("organization_id")
+        .single();
+      if (saved.error) throw Error("Check link");
+    } catch {
+      await edit({ phase: "review" }).eq("phase", "creating");
+      return page + "?notice=review";
+    }
+    return page + "?notice=linked";
+  }
+  const p = linkedParent(row);
+  if (
+    action === "session" &&
+    row.calls_blocked &&
+    ["pending", "partial", "failed"].includes(row.kyc_state)
+  ) {
+    const cutoff = new Date(Date.now() - 60000).toISOString();
+    const claim = await edit({ session_requested_at: now })
+      .eq("sub_auth_id", row.sub_auth_id)
+      .eq("calls_blocked", true)
+      .or("session_requested_at.is.null,session_requested_at.lt." + cutoff)
+      .select("organization_id")
+      .maybeSingle();
+    if (claim.error) throw Error("Could not check session");
+    if (!claim.data) return page + "?notice=wait";
+    return hostedKyc(p, row.sub_auth_id);
+  }
+  if (action === "refresh" || action === "bind") {
+    const result = await refresh(row);
+    if (result.calls_blocked || action === "refresh")
+      return page + "?notice=checked";
+    const route = voiceRoute(org);
+    if (!route || route.sub !== row.sub_auth_id) throw Error("Line required");
+    await checkLine(p, route);
+    const bind = await db.rpc("bind_voice_line", {
+      org,
+      actor,
+      sub_id: route.sub,
+      agent: route.agent,
+      sender: route.from,
+    });
+    if (bind.error || !bind.data) throw Error("Review line");
+    return page + "?notice=bound";
+  }
+  throw Error("Unknown action");
+}
+
+export async function voiceSetupAction(form: FormData) {
+  const { context } = await requirePermissionAccess({
+    allOf: ["dashboard.view", "leads.view"],
+  });
+  const org = context.organization?.id;
+  if (
+    !org ||
+    !context.membership?.isOwner ||
+    context.membership.organizationId !== org ||
+    form.get("org") !== org
+  )
+    redirect("/unauthorized");
+  const destination = await handle(
+    org,
+    context.user.id,
+    context.user.email,
+    form,
+  ).catch(() => page + "?notice=unavailable");
+  revalidatePath(page);
+  redirect(destination);
+}

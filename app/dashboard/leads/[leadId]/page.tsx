@@ -1,3 +1,4 @@
+import { localPilotReady } from "@/lib/voice/tenant";
 import { canQueueIndiaCall, bolnaConfig } from "@/lib/ai-calling/providers/bolna";
 import { whatsappConfig } from "@/lib/engagement/whatsapp";
 import { indianMobile } from "@/lib/engagement/phone";
@@ -698,11 +699,11 @@ export default async function LeadDetailPage({
       resolvedSearchParams,
     );
 
-  const voiceEnabled = isOwner && canQueueIndiaCall(organizationId,lead.phone) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
+  const voiceEnabled = isOwner && canQueueIndiaCall(organizationId,lead.phone) && await localPilotReady(organizationId) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
   const wa = whatsappConfig(organizationId);
   const waReady = wa && wa.target === indianMobile(lead.whatsappNumber) && !lead.doNotWhatsapp && lead.consentStatus === "granted";
   let history: History[] | null = null;
-  if (isOwner && organizationId === process.env.ENGAGEMENT_ORG_ID) {
+  if (isOwner && (organizationId === process.env.ENGAGEMENT_ORG_ID || Boolean(bolnaConfig(organizationId)))) {
     try {
       const recent = await createAdminClient().from("engagement_messages")
         .select("id,channel,state,template,body,created_at")
@@ -761,7 +762,7 @@ export default async function LeadDetailPage({
         />
       ) : null}
 
-      {isOwner && organizationId === process.env.ENGAGEMENT_ORG_ID && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
+      {isOwner && (organizationId === process.env.ENGAGEMENT_ORG_ID || Boolean(bolnaConfig(organizationId))) && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
         voice={Boolean(bolnaConfig(organizationId))} template={waReady ? wa.name+" ("+wa.language+")" : null} />}
       {voiceEnabled ? <LeadAiCallDispatchCard
         leadId={lead.id}

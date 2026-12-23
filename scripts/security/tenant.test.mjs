@@ -141,6 +141,79 @@ test(
       );
 
       await as("service_role");
+      await t.test(
+        "Private tenant KYC, one owner claim and verified inactive binding",
+        async () => {
+          const start = "select begin_voice_setup($1,$2)";
+          const bind =
+            "select bind_voice_line($1,$2,'SA_Fixture','agent-001','+911100000000')";
+          for (const role of ["anon", "authenticated"]) {
+            await as(role, ownerA);
+            await deny("select * from tenant_voice_setup");
+            await deny("update tenant_voice_setup set pilot_authorized=true");
+            await deny(start, [orgA, ownerA]);
+            await deny(bind, [orgA, ownerA]);
+          }
+          await as("service_role");
+          assert.equal(await scalar(start, [orgB, ownerB]), false);
+          await rows(
+            "insert into tenant_voice_setup(organization_id,legal_name,entity_type,enabled) values($1,'Test Company','private_limited',true)",
+            [orgA],
+          );
+          assert.equal(await scalar(start, [orgA, ownerA]), false);
+          for (const id of [ownerB, agent, ownerA]) {
+            await rows(
+              "update tenant_voice_setup set prepared_at=now(),prepared_by=$1 where organization_id=$2",
+              [id, orgA],
+            );
+            assert.equal(await scalar(start, [orgA, id]), id === ownerA);
+          }
+          assert.equal(await scalar(start, [orgA, ownerA]), false);
+          await rows(
+            "update tenant_voice_setup set phase='linked',sub_auth_id='SA_Fixture',sealed_token='fixture',parent_auth_id='MA_Fixture' where organization_id=$1",
+            [orgA],
+          );
+          await assert.rejects(
+            rows(bind, [orgA, ownerA]),
+            /binding unavailable/,
+          );
+          await rows(
+            "update tenant_voice_setup set kyc_state='verified',calls_blocked=false,checked_at=now() where organization_id=$1",
+            [orgA],
+          );
+          await assert.rejects(
+            rows(bind, [orgA, ownerB]),
+            /binding unavailable/,
+          );
+          await assert.rejects(
+            rows(bind, [orgB, ownerB]),
+            /binding unavailable/,
+          );
+          const conn = await scalar(bind, [orgA, ownerA]);
+          assert.equal(await scalar(bind, [orgA, ownerA]), conn);
+          assert.equal(
+            await scalar(
+              "select status from ai_call_provider_connections where id=$1 and organization_id=$2",
+              [conn, orgA],
+            ),
+            "inactive",
+          );
+          assert.equal(
+            await scalar(
+              "select pilot_authorized from tenant_voice_setup where organization_id=$1",
+              [orgA],
+            ),
+            false,
+          );
+          await assert.rejects(
+            rows(
+              "insert into tenant_voice_setup(organization_id,legal_name,entity_type,caller_id) values($1,'Second','llp','+911100000000')",
+              [orgB],
+            ),
+            { code: "23505" },
+          );
+        },
+      );
       const capture = async (route_key, phone) =>
         scalar("select public.ingest_lead_capture_intake($1::jsonb)", [
           JSON.stringify({
