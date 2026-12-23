@@ -4,7 +4,7 @@ export default function robots() {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/dashboard", "/whatsapp-review", "/api/", "/auth/"],
+        disallow: ["/dashboard", "/whatsapp-review", "/meta-review", "/api/", "/auth/"],
       },
     ],
     sitemap: "https://www.salessetu.in/sitemap.xml",

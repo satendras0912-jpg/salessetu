@@ -151,6 +151,103 @@ test(
       );
       assert.equal(await receipt("read"), "read");
       assert.equal(await receipt("failed"), "read");
+      // Same test operator, separate permit. Old receipts and keys cannot cross over.
+      const record = crypto.randomUUID(),
+        hash = "a".repeat(64);
+      await db.exec("reset role");
+      await query(
+        "insert into wa_review_tests(id,organization_id,actor_id,app_id,waba_id,sender_id,display_number,recipient,expires_at,purpose,login_config) values($1,$2,$3,'55555','34567','12345',$4,$5,now()+interval '45 minutes','recording','987654')",
+        record,
+        org,
+        actor,
+        route.number,
+        target,
+      );
+      const read = async (proof = hash, app = "55555") =>
+        query("select * from read_wa_evidence($1,$2)", proof, app);
+      for (const role of ["anon", "authenticated"]) {
+        await db.exec("reset role;set role " + role);
+        await assert.rejects(read(), { code: "42501" });
+        await assert.rejects(query("select guest_hash from wa_review_tests"), {
+          code: "42501",
+        });
+      }
+      await db.exec("reset role;set role service_role");
+      assert.equal(await read(), undefined);
+      assert.equal(
+        (
+          await query(
+            "select claim_wa_review($1,$2,$3,'55555','34567','12345') as dest",
+            record,
+            org,
+            actor,
+          )
+        ).dest,
+        target,
+      );
+      assert.equal(
+        (
+          await query(
+            "select claim_wa_review($1,$2,$3,'55555','34567','12345') as dest",
+            record,
+            org,
+            actor,
+          )
+        ).dest,
+        null,
+      );
+      await query(
+        "update wa_review_tests set synced_at=now(),catalog_count=5,guest_hash=$1,guest_until=now()+interval '7 days' where id=$2",
+        hash,
+        record,
+      );
+      assert.equal(await read(), undefined);
+      await query(
+        "select wa_review_receipt('55555','34567','12345',$1,'wamid.second','accepted',$2)",
+        target,
+        record,
+      );
+      assert.equal(
+        (await query("select state from wa_review_tests where id=$1", tid))
+          .state,
+        "read",
+      );
+      assert.equal(await read(hash, "55556"), undefined);
+      assert.equal(await read("f".repeat(64)), undefined);
+      const projected = await read();
+      assert.deepEqual(Object.keys(projected).sort(), [
+        "changed",
+        "receipt",
+        "synced",
+        "total",
+        "valid_until",
+      ]);
+      assert.equal(projected.total, 5);
+      assert.equal(projected.receipt, "accepted");
+      await db.exec(
+        "reset role;update organization_members set is_owner=false;set role service_role",
+      );
+      assert.equal(await read(), undefined);
+      await db.exec(
+        "reset role;update organization_members set is_owner=true;set role service_role",
+      );
+      await query(
+        "update wa_review_tests set guest_hash=$1 where id=$2",
+        "b".repeat(64),
+        record,
+      );
+      assert.equal(await read(), undefined);
+      assert.equal((await read("b".repeat(64))).receipt, "accepted");
+      await query(
+        "update wa_review_tests set guest_until=now()-interval '1 minute' where id=$1",
+        record,
+      );
+      assert.equal(await read("b".repeat(64)), undefined);
+      await query(
+        "update wa_review_tests set guest_until=null,guest_hash=null where id=$1",
+        record,
+      );
+      assert.equal(await read("b".repeat(64)), undefined);
     });
   },
 );
