@@ -58,15 +58,8 @@ function toNumber(value: NumericValue): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function readTextMetadata(
-  value: unknown,
-  key: string,
-): string | null {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
+function readTextMetadata(value: unknown, key: string): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return null;
   }
 
@@ -78,9 +71,7 @@ function readTextMetadata(
 }
 
 function normalized(value: string | null | undefined): string {
-  return (value ?? "")
-    .trim()
-    .toLocaleLowerCase("en-IN");
+  return (value ?? "").trim().toLocaleLowerCase("en-IN");
 }
 
 function textMatches(
@@ -93,10 +84,8 @@ function textMatches(
   return Boolean(
     cleanExpected &&
     cleanActual &&
-    (
-      cleanExpected.includes(cleanActual) ||
-      cleanActual.includes(cleanExpected)
-    ),
+    (cleanExpected.includes(cleanActual) ||
+      cleanActual.includes(cleanExpected)),
   );
 }
 
@@ -116,10 +105,7 @@ function buildSuggestion(
   lead: LeadDetailRecord,
   unit: InventoryRow,
 ): LeadInventoryMatchSuggestion | null {
-  const verificationDate = readTextMetadata(
-    unit.metadata,
-    "verification_date",
-  );
+  const verificationDate = readTextMetadata(unit.metadata, "verification_date");
 
   // Only imported/verified availability is surfaced as a recommendation.
   if (!verificationDate) {
@@ -127,7 +113,7 @@ function buildSuggestion(
   }
 
   const project = Array.isArray(unit.projects)
-    ? unit.projects[0] ?? null
+    ? (unit.projects[0] ?? null)
     : unit.projects;
   const price = toNumber(unit.current_price);
   const bedrooms = toNumber(unit.bedrooms);
@@ -167,18 +153,15 @@ function buildSuggestion(
     matchReasons.push("Bedroom requirement");
   }
 
-  if (price !== null) {
-    const meetsMinimum =
-      lead.budgetMin === null || price >= lead.budgetMin;
-    const meetsMaximum =
-      lead.budgetMax === null || price <= lead.budgetMax;
+  if (lead.budgetMin !== null || lead.budgetMax !== null) {
+    if (price === null || price <= 0 || unit.currency !== lead.budgetCurrency)
+      return null;
+    const meetsMinimum = lead.budgetMin === null || price >= lead.budgetMin;
+    const meetsMaximum = lead.budgetMax === null || price <= lead.budgetMax;
 
-    if (meetsMinimum && meetsMaximum && (
-      lead.budgetMin !== null || lead.budgetMax !== null
-    )) {
-      score += 15;
-      matchReasons.push("Stated budget");
-    }
+    if (!meetsMinimum || !meetsMaximum) return null;
+    score += 15;
+    matchReasons.push("Stated budget");
   }
 
   if (score === 0) {
@@ -210,14 +193,23 @@ export async function getLeadInventoryMatchSuggestions(
   organizationId: string,
   lead: LeadDetailRecord,
 ): Promise<LeadInventoryMatchSuggestion[]> {
-  if (!organizationId.trim() || !hasMatchBasis(lead)) {
+  if (
+    !organizationId.trim() ||
+    lead.organizationId !== organizationId ||
+    !hasMatchBasis(lead)
+  ) {
     return [];
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("inventory_units")
-    .select(`
+  const best: LeadInventoryMatchSuggestion[] = [];
+  let after = "";
+  const batch = 250;
+  for (;;) {
+    let query = supabase
+      .from("inventory_units")
+      .select(
+        `
       id,
       inventory_code,
       unit_number,
@@ -235,24 +227,43 @@ export async function getLeadInventoryMatchSuggestions(
         city,
         locality
       )
-    `)
-    .eq("organization_id", organizationId)
-    .eq("unit_status", "available")
-    .eq("sales_status", "open")
-    .is("deleted_at", null)
-    .limit(120);
+    `,
+      )
+      .eq("organization_id", organizationId)
+      .eq("unit_status", "available")
+      .eq("sales_status", "open")
+      .is("deleted_at", null)
+      .eq("projects.organization_id", organizationId)
+      .is("projects.deleted_at", null)
+      .not("metadata->>verification_date", "is", null)
+      .order("id", { ascending: true })
+      .limit(batch);
+    if (after) query = query.gt("id", after);
+    if (lead.budgetMin !== null)
+      query = query.gte("current_price", lead.budgetMin);
+    if (lead.budgetMax !== null)
+      query = query.lte("current_price", lead.budgetMax);
+    const { data, error } = await query;
 
-  if (error) {
-    throw new Error(
-      `Unable to load verified inventory suggestions: ${error.message}`,
+    if (error) {
+      throw new Error(
+        `Unable to load verified inventory suggestions: ${error.message}`,
+      );
+    }
+
+    const rows = (data ?? []) as InventoryRow[];
+    for (const row of rows) {
+      const match = buildSuggestion(lead, row);
+      if (match) best.push(match);
+    }
+    best.sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.verificationDate.localeCompare(a.verificationDate) ||
+        a.inventoryUnitId.localeCompare(b.inventoryUnitId),
     );
+    best.splice(3);
+    if (rows.length < batch) return best;
+    after = rows[rows.length - 1].id;
   }
-
-  return (data ?? [])
-    .map((row) => buildSuggestion(lead, row as InventoryRow))
-    .filter((suggestion): suggestion is LeadInventoryMatchSuggestion =>
-      suggestion !== null,
-    )
-    .sort((first, second) => second.score - first.score)
-    .slice(0, 6);
 }

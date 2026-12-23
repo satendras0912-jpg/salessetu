@@ -93,6 +93,8 @@ export type LeadListItem = {
   fakeScore: number | null;
 
   consentStatus: string;
+  doNotCall?: boolean;
+  doNotWhatsapp?: boolean;
 
   campaignName: string | null;
   utmSource: string | null;

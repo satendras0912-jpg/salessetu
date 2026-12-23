@@ -307,7 +307,7 @@ export default async function LeadOperationsPage({
 
         <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
           <p className="text-sm text-slate-500">
-            Review / unassigned
+            Review / unassigned on page
           </p>
 
           <p className="mt-2 text-3xl font-bold text-amber-300">

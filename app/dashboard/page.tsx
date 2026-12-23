@@ -1,3 +1,5 @@
+import TodayDesk from "@/components/dashboard/TodayDesk";
+import { Suspense } from "react";
 import Link from "next/link";
 
 import DashboardModules from "@/components/dashboard/DashboardModules";
@@ -84,12 +86,17 @@ function extractPermissionCodes(
 
 export default async function DashboardPage() {
   const { context, permissions } = await requirePermissionAccess({ allOf: ["dashboard.view"] });
+  const org=context.organization?.id;
+  const owner=!!org && context.membership?.isOwner && context.membership.organizationId===org;
+  const allowed=(key:string)=>Boolean(owner||permissions.codes.includes(key));
+  const desk=org && allowed("leads.view")?<Suspense fallback={<p role="status">Loading today’s work…</p>}><TodayDesk owner={owner?{org,actor:context.user.id}:null} tasks={allowed("followups.view")} visits={allowed("site_visits.view")}/></Suspense>:null;
   if (!canViewSalesDashboard(permissions.codes, Boolean(context.membership?.isOwner))) {
-    return <PlatformDashboard />;
+    return <>{desk}<PlatformDashboard /></>;
   }
   const snapshot = await getSalesDashboardSnapshot();
   if (snapshot.status === "ready") {
     return <>
+      {desk}
       {context.membership?.isOwner && <div className="flex flex-wrap gap-x-3"><Link className="mb-4 inline-block rounded-xl border border-cyan-700 px-4 py-3 text-sm font-medium text-cyan-200" href="/dashboard/channels">Calls &amp; WhatsApp →</Link><Link className="mb-4 inline-block rounded-xl border border-emerald-700 px-4 py-3 text-sm font-medium text-emerald-200" href="/dashboard/channels/whatsapp">WhatsApp inbox →</Link></div>}
       <VisualSalesDashboard data={snapshot.data} organizationName={context.organization?.name ?? "SalesSetu Workspace"} />
     </>;
@@ -101,6 +108,7 @@ export default async function DashboardPage() {
           ? "This workspace has more than 5,000 visible records in a dashboard category. Open the operational worklists below for the full dataset."
           : "The sales charts could not be loaded. Refresh to retry, or use the operational worklists below."}
       </div>
+      {desk}
       <PlatformDashboard />
     </div>
   );
