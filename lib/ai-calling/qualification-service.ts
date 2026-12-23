@@ -16,6 +16,7 @@ import {
 } from "@/lib/supabase/admin";
 
 type ProcessQualificationInput = {
+  verifiedBolnaExecution?: JsonObject;
   organizationId?: string;
   callAttemptId: string;
   providerCallId: string;
@@ -23,6 +24,7 @@ type ProcessQualificationInput = {
 };
 
 type CallAttempt = {
+  organization_id:string;
   call_job_id: string;
 };
 
@@ -129,7 +131,9 @@ export async function processAiCallQualification(
     error: attemptError,
   } = await admin
     .from("ai_call_attempts")
-    .select("call_job_id")
+    .select("call_job_id,organization_id")
+    .eq("provider_connection_id",input.providerConnectionId)
+    .eq("provider_call_id",input.providerCallId)
     .eq("id", input.callAttemptId)
     .single();
 
@@ -146,6 +150,8 @@ export async function processAiCallQualification(
   const attempt =
     attemptData as unknown as CallAttempt;
 
+  if(input.organizationId && input.organizationId!==attempt.organization_id) throw Error("Workspace mismatch");
+
   const {
     data: jobData,
     error: jobError,
@@ -155,6 +161,8 @@ export async function processAiCallQualification(
       "qualification_schema_id",
     )
     .eq("id", attempt.call_job_id)
+    .eq("organization_id",attempt.organization_id)
+    .eq("provider_connection_id",input.providerConnectionId)
     .single();
 
   if (
@@ -191,6 +199,7 @@ export async function processAiCallQualification(
         "ai_call_qualification_schemas",
       )
       .select("schema_name,status")
+      .eq("organization_id",attempt.organization_id)
       .eq(
         "id",
         job.qualification_schema_id,
@@ -211,6 +220,7 @@ export async function processAiCallQualification(
           "validation_rules",
         ].join(","),
       )
+      .eq("organization_id",attempt.organization_id)
       .eq(
         "qualification_schema_id",
         job.qualification_schema_id,
@@ -232,6 +242,7 @@ export async function processAiCallQualification(
           "credentials_reference",
         ].join(","),
       )
+      .eq("organization_id",attempt.organization_id)
       .eq(
         "id",
         input.providerConnectionId,
@@ -343,6 +354,7 @@ export async function processAiCallQualification(
 
   const analysis =
     await adapter.analyzeCall({
+      verifiedBolnaExecution:input.verifiedBolnaExecution,
       providerCallId:
         input.providerCallId,
 

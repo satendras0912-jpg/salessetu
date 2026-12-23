@@ -1,4 +1,8 @@
 "use client";
+import {
+  reviewVoiceResult,
+  type ReviewResult,
+} from "@/app/dashboard/leads/[leadId]/voice-review";
 import { useActionState, useState } from "react";
 import { engagementAction } from "@/app/dashboard/leads/[leadId]/engagement-actions";
 export type History = {
@@ -22,7 +26,53 @@ type Props = {
     updated_at: string;
   }[];
   voice: boolean;
+  canBlockVoice: boolean;
 };
+function CallReview({
+  org,
+  buyer,
+  attempt,
+}: {
+  org: string;
+  buyer: string;
+  attempt: string;
+}) {
+  const [result, review, pending] = useActionState<ReviewResult, FormData>(
+    reviewVoiceResult,
+    { message: "" },
+  );
+  return (
+    <form action={review} className="mt-2 space-y-2">
+      <input type="hidden" name="org" value={org} />
+      <input type="hidden" name="leadId" value={buyer} />
+      <input type="hidden" name="attempt" value={attempt} />
+      <button
+        disabled={pending}
+        className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-cyan-200"
+      >
+        {pending ? "Checking…" : "Review score & permitted transcript"}
+      </button>
+      <p role="status" className="text-sm">
+        {result.message}
+      </p>
+      {result.summary && (
+        <p className="whitespace-pre-wrap break-words text-sm">
+          {result.summary}
+        </p>
+      )}
+      {result.transcript && (
+        <details>
+          <summary className="cursor-pointer text-cyan-200">
+            Transcript preview
+          </summary>
+          <p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words text-sm">
+            {result.transcript}
+          </p>
+        </details>
+      )}
+    </form>
+  );
+}
 export default function EngagementPanel({
   leadId,
   requestId,
@@ -30,6 +80,7 @@ export default function EngagementPanel({
   org,
   templates,
   voice,
+  canBlockVoice,
 }: Props) {
   const [message, action, pending] = useActionState(engagementAction, "");
   const [pick, setPick] = useState("");
@@ -60,6 +111,29 @@ export default function EngagementPanel({
             Check Bolna result
           </button>
         </form>
+      )}
+      {canBlockVoice && (
+        <details>
+          <summary className="cursor-pointer text-amber-200">
+            Do not call
+          </summary>
+          <form action={action} className="mt-3 space-y-3">
+            {ids}
+            <label className="flex gap-2">
+              <input required type="checkbox" name="confirmStop" value="yes" />
+              The recipient asked to stop calls. Withdraw permission and block
+              this number in this workspace.
+            </label>
+            <button
+              className="rounded-lg border border-amber-400 px-3 py-2 text-amber-200"
+              name="action"
+              value="stopVoice"
+              disabled={pending}
+            >
+              Block further calls
+            </button>
+          </form>
+        </details>
       )}
       {templates.length > 0 && history ? (
         <form action={action} className="space-y-4">
@@ -136,6 +210,9 @@ export default function EngagementPanel({
                 {event.channel === "bolna" ? "Bolna" : "WhatsApp"} ·{" "}
                 {event.state} {event.template && "· " + event.template}
               </p>
+              {event.channel === "bolna" && event.state === "synced" && (
+                <CallReview org={org} buyer={leadId} attempt={event.id} />
+              )}
               {event.state === "reply" && (
                 <p className="break-words text-white">{event.body}</p>
               )}

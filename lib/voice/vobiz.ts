@@ -7,6 +7,7 @@ export function parentConfig(): Parent | null {
     hex = process.env.VOICE_ENCRYPTION_KEY ?? "";
   if (
     !/^MA_[A-Za-z0-9_-]{4,96}$/.test(id) ||
+    process.env.VOBIZ_APPROVED_PARENT_ID !== id ||
     !token ||
     !/^[\da-f]{64}$/i.test(hex)
   )
@@ -52,17 +53,29 @@ export async function provision(
   });
   const sub = data.sub_account,
     creds = data.auth_credentials;
+  // Some create responses omit kyc_mode or expose the SA_ identifier as id.
+  // A short response requires a fresh parent-scoped read before linking.
+  const id = creds?.auth_id;
   requireMatch(
-    sub?.parent_auth_id === p.id &&
-      typeof sub.auth_id === "string" &&
-      subPattern.test(sub.auth_id) &&
-      sub.auth_id === creds?.auth_id &&
-      typeof creds?.auth_token === "string" &&
+    typeof id === "string" &&
+      subPattern.test(id) &&
+      (sub?.auth_id ?? sub?.id) === id &&
+      (sub.parent_auth_id == null || sub.parent_auth_id === p.id) &&
+      (sub.kyc_mode == null || sub.kyc_mode === "customer_use") &&
+      typeof creds.auth_token === "string" &&
       creds.auth_token.length > 0,
   );
+  if (!sub.parent_auth_id || !sub.auth_id || !sub.kyc_mode) {
+    const owned = await request(p, "accounts/" + p.id + "/sub-accounts/" + id);
+    requireMatch(
+      owned.auth_id === id &&
+        owned.parent_auth_id === p.id &&
+        owned.kyc_mode === "customer_use",
+    );
+  }
   const nonce = randomBytes(12),
     cipher = createCipheriv("aes-256-gcm", p.key, nonce);
-  cipher.setAAD(Buffer.from([org, p.id, sub.auth_id].join(":")));
+  cipher.setAAD(Buffer.from([org, p.id, id].join(":")));
   const bytes = Buffer.concat([
     nonce,
     cipher.update(creds.auth_token, "utf8"),
@@ -70,7 +83,7 @@ export async function provision(
     cipher.getAuthTag(),
   ]);
   return {
-    sub_auth_id: String(sub.auth_id),
+    sub_auth_id: String(id),
     parent_auth_id: p.id,
     sealed_token: "v1." + bytes.toString("base64"),
   };
@@ -92,7 +105,9 @@ export async function hostedKyc(p: Parent, id: string) {
   requireMatch(
     u.origin === "https://kyc.vobiz.ai" &&
       u.pathname === "/verify" &&
-      u.searchParams.get("token") &&
+      u.searchParams.getAll("token").length === 1 &&
+      u.searchParams.get("token")?.trim() &&
+      !u.hash &&
       !u.username &&
       !u.password,
   );
@@ -124,17 +139,24 @@ export async function checkAccount(
   );
   const state = String(k.kyc_status);
   requireMatch(["pending", "partial", "failed", "verified"].includes(state));
+  const identities = [
+    k.pan_verified_name,
+    k.gst_verified_name,
+    k.cin_verified_name,
+  ].filter((n) => n != null && n !== "");
   const match =
     !!legal(name) &&
-    [k.pan_verified_name, k.gst_verified_name, k.cin_verified_name].some(
-      (n) => typeof n === "string" && legal(n) === legal(name),
-    );
+    identities.length > 0 &&
+    identities.every((n) => typeof n === "string" && legal(n) === legal(name));
   const allowed =
     state === "verified" &&
     a.enabled === true &&
     a.kyc_calls_blocked === false &&
     k.india_kyc_status === "verified" &&
-    k.name_match !== false &&
+    ![k.pan_status, k.gst_status, k.cin_status, k.aadhaar_status].includes(
+      "failed",
+    ) &&
+    (k.name_match == null || k.name_match === true) &&
     match;
   return {
     kyc_state: state === "verified" && !allowed ? "review" : state,

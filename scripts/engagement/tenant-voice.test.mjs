@@ -16,6 +16,7 @@ const route = {
 };
 const auth = {
   VOBIZ_AUTH_ID: "MA_Fixture",
+  VOBIZ_APPROVED_PARENT_ID: "MA_Fixture",
   VOBIZ_AUTH_TOKEN: "mock-parent",
   VOICE_ENCRYPTION_KEY: "1".repeat(64),
   BOLNA_PILOT_ENABLED: "true",
@@ -130,13 +131,11 @@ test("Voice configuration requires explicit workspace routes, with no shared ide
   assert.equal(h.voice.voiceRoute("other"), null);
   const blocked = harness({ blocked: true });
   await assert.rejects(
-    blocked
-      .adapter()
-      .dispatchCall({
-        phoneNumber: target,
-        fromPhoneNumber: route.from,
-        recordCall: false,
-      }),
+    blocked.adapter().dispatchCall({
+      phoneNumber: target,
+      fromPhoneNumber: route.from,
+      recordCall: false,
+    }),
     /Blocked/,
   );
   assert.equal(blocked.calls.length, 0);
@@ -180,6 +179,7 @@ test("Only a fresh hosted session for this sub-account may redirect", async () =
 test("Aggregate KYC, legal business identity and carrier clearance must agree", async () => {
   for (const [a, b, allowed] of [
     [account, status, true],
+    [account, { ...status, cin_verified_name: "Mismatch" }],
     [{ ...account, kyc_calls_blocked: true }, status],
     [{ ...account, kyc_calls_blocked: undefined }, status],
     [account, { ...status, kyc_status: "partial" }],
@@ -234,6 +234,9 @@ test("Dispatch rechecks KYC and the pairing, rejects a pause during lookup and r
     sub_auth_id: route.sub,
     phase: "linked",
     pilot_authorized: true,
+    owner_enabled: true,
+    monthly_call_limit: 2,
+    script_style: "hindi",
     kyc_state: "verified",
     calls_blocked: false,
     connection_id: route.connection,
@@ -243,6 +246,9 @@ test("Dispatch rechecks KYC and the pairing, rejects a pause during lookup and r
     legal_name: "Sample Pvt Ltd",
   };
   const db = {
+    rpc() {
+      return { data: { reserved: 0 } };
+    },
     from() {
       return this;
     },
@@ -287,4 +293,62 @@ test("Dispatch rechecks KYC and the pairing, rejects a pause during lookup and r
   assert.equal(profile.pilot_authorized, false);
   assert.equal(profile.calls_blocked, true);
   assert.equal(checked, 2);
+});
+
+test("Kavyarpit KYC requires an approved parent, consistent identities and an unambiguous session", async () => {
+  const business = "Kavyarpit Realty Pvt Ltd";
+  const k = {
+    ...status,
+    pan_verified_name: "Kavyarpit Realty Private Limited",
+  };
+  assert.equal(
+    moduleFor(
+      "vobiz",
+      {},
+      { ...auth, VOBIZ_APPROVED_PARENT_ID: "MA_Other" },
+    ).parentConfig(),
+    null,
+  );
+  const credentials = { auth_id: route.sub, auth_token: "dummy" };
+  const brief = {
+    sub_account: { id: route.sub, kyc_mode: "customer_use" },
+    auth_credentials: credentials,
+  };
+  const api = provider(
+    brief,
+    account,
+    brief,
+    { ...account, parent_auth_id: "MA_Other" },
+    account,
+    { ...k, pan_status: "failed" },
+    account,
+    { ...k, kyc_status: "failed" },
+    account,
+    k,
+    account,
+    { ...k, cin_verified_name: "Mismatch" },
+  );
+  const make = () =>
+    api.provision(
+      api.p,
+      "kavyarpit",
+      business,
+      "fixture@example.invalid",
+      "private_limited",
+    );
+  assert.equal((await make()).sub_auth_id, route.sub);
+  await assert.rejects(make());
+  const check = () =>
+    api.checkAccount(api.p, route.sub, "private_limited", business);
+  assert.equal((await check()).calls_blocked, true);
+  assert.equal((await check()).kyc_state, "failed");
+  assert.equal((await check()).calls_blocked, false);
+  assert.equal((await check()).calls_blocked, true);
+  const duplicate = provider({
+    widget_url: "https://kyc.vobiz.ai/verify?token=one&token=two",
+    status: "link_ready",
+    account_auth_id: route.sub,
+    expires_at: new Date(Date.now() + 90000).toISOString(),
+  });
+  await assert.rejects(duplicate.hostedKyc(duplicate.p, route.sub));
 });

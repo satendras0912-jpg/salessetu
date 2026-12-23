@@ -17,7 +17,7 @@ export default async function Channels({
     allOf: ["dashboard.view", "leads.view"],
   });
   const org = context.organization?.id;
-  if (!org || !context.membership?.isOwner) redirect("/unauthorized");
+  if (!org || !context.membership?.isOwner || context.membership.organizationId !== org) redirect("/unauthorized");
   const params = await searchParams;
   const wa = await channel(org).catch(() => null);
   const unread = wa

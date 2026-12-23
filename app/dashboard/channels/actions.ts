@@ -33,12 +33,51 @@ async function handle(
       .eq("entity_type", row.entity_type);
   const action = form.get("step");
   const now = new Date().toISOString();
-  if (action === "pause") {
-    const result = await edit({ pilot_authorized: false })
-      .select("organization_id")
-      .single();
-    if (result.error) throw Error("Pause unsuccessful");
-    return page + "?notice=paused";
+
+  if (action === "pause" || action === "resume" || action === "settings") {
+    const raw = String(form.get("cap") ?? "");
+    const style = String(form.get("style") ?? "");
+    if (
+      action !== "pause" &&
+      (!/^(0|[1-9][0-9]{0,2}|1000)$/.test(raw) ||
+        !["hindi", "hinglish"].includes(style))
+    )
+      throw Error("Invalid settings");
+    if (action === "resume") {
+      const route = voiceRoute(org);
+      if (
+        form.get("confirm") !== "yes" ||
+        !row.pilot_authorized ||
+        !route?.enabled ||
+        !route.target ||
+        !route.connection ||
+        route.connection !== row.connection_id ||
+        route.sub !== row.sub_auth_id ||
+        route.agent !== row.agent_ref ||
+        route.from !== row.caller_id ||
+        process.env.BOLNA_PILOT_ENABLED !== "true" ||
+        (await refresh(row)).calls_blocked
+      )
+        throw Error("Approval needed");
+      await checkLine(linkedParent(row), route);
+    }
+    const { data, error } = await db.rpc("voice_controls", {
+      org,
+      actor,
+      operation: action,
+      cap: Number(raw),
+      style,
+    });
+    if (error || data !== true) throw Error("Controls unavailable");
+    return (
+      page +
+      "?notice=" +
+      (action === "settings"
+        ? "saved"
+        : action === "pause"
+          ? "paused"
+          : "resumed")
+    );
   }
   if (
     row.phase === "invited" &&

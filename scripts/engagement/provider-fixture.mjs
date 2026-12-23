@@ -67,6 +67,7 @@ export function harness(overrides = {}, reply = {}) {
             return {
               assertDispatchReady: async () => {
                 if (overrides.blocked) throw Error("Blocked");
+                return "hindi";
               },
             };
           if (name === "node:crypto") return crypto;
