@@ -1,0 +1,361 @@
+.ss-sim {
+  --ink: #102a43;
+  --accent: #00695e;
+  --line: #d8e4e9;
+  color: var(--ink);
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  background: #eff5f7;
+  border-radius: 22px;
+  padding: clamp(14px, 2.4vw, 32px);
+  max-width: 1150px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.ss-sim * {
+  box-sizing: border-box;
+}
+.ss-sim :is(h1, h2, h3, h4, p) {
+  margin: 0;
+  line-height: 1.45;
+}
+.ss-sim p,
+.ss-sim footer {
+  color: #476076;
+  font-size: 14px;
+}
+.ss-sim small {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+.ss-sim :is(header, .ss-top, .ss-toolbar, .ss-speaker, .ss-toggle) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ss-sim header small {
+  color: var(--accent);
+}
+.ss-sim h1 {
+  font-size: clamp(25px, 4cqw, 37px);
+  font-weight: 760;
+  letter-spacing: -0.035em;
+}
+.ss-sim header p {
+  font-size: 16px;
+}
+.ss-sim :is(.ss-mode, .ss-badge) {
+  background: #d0f4ea;
+  color: #035d51;
+  font-size: 14px;
+  border-radius: 24px;
+  font-weight: 650;
+  padding: 7px 14px;
+}
+.ss-sim :is(button, select) {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #b5cbd4;
+  padding: 9px 13px;
+  border-radius: 10px;
+  cursor: pointer;
+  max-width: 100%;
+  white-space: normal;
+}
+.ss-sim button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.ss-sim :is(button, select, summary):focus-visible {
+  outline: 3px solid #1663c6;
+  outline-offset: 2px;
+}
+.ss-sim button:enabled:hover {
+  background: #e3f8f2;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ss-sim .ss-toggle {
+  background: #fff;
+  gap: 0;
+  padding: 3px;
+  border-radius: 12px;
+}
+.ss-sim .ss-toggle button {
+  border: none;
+}
+.ss-sim button[aria-pressed="true"],
+.ss-sim .ss-report button {
+  background: var(--accent);
+  color: white;
+}
+.ss-sim .ss-toolbar {
+  margin: 23px 0 17px;
+}
+.ss-sim label {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ss-sim select {
+  appearance: auto;
+}
+.ss-sim .ss-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.ss-sim .ss-panel {
+  background: white;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  padding: clamp(15px, 2.5cqw, 28px);
+  box-shadow: 0 4px 16px #16324e06;
+}
+.ss-sim .ss-top {
+  font-size: 14px;
+  font-weight: 600;
+  color: #476076;
+}
+.ss-sim .ss-top button,
+.ss-sim .ss-speaker button {
+  border: 0;
+  color: var(--accent);
+  padding: 6px;
+}
+.ss-sim .ss-bars {
+  display: flex;
+  gap: 5px;
+  margin: 4px 0 20px;
+}
+.ss-sim i,
+.ss-sim .ss-meter {
+  flex: 1;
+  background: #e4edf0;
+  height: 5px;
+  border-radius: 5px;
+}
+.ss-sim .ss-meter {
+  overflow: hidden;
+  margin: 8px 0;
+  height: 8px;
+}
+.ss-sim .ss-meter div,
+.ss-sim i.done {
+  background: var(--accent);
+  height: 100%;
+}
+.ss-sim i.done {
+  height: 5px;
+}
+.ss-sim i.now {
+  background: #50c6b4;
+}
+.ss-sim .ss-speaker {
+  justify-content: start;
+  gap: 8px;
+}
+.ss-sim .ss-speaker strong {
+  background: #102a43;
+  border-radius: 50%;
+  color: #81eadc;
+  font-size: 21px;
+  height: 44px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+}
+.ss-sim .ss-speaker small {
+  display: block;
+  color: #526b7e;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ss-sim .ss-speaker button {
+  margin-left: auto;
+}
+.ss-sim h2 {
+  scroll-margin: 95px;
+  outline: none;
+  margin: 12px 0 24px;
+  font-size: clamp(19px, 2.3cqw, 24px);
+  font-weight: 600;
+  line-height: 1.6;
+}
+.ss-sim h3,
+.ss-sim h4 {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.ss-sim .ss-options {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 12px 0 24px;
+}
+.ss-sim .ss-options button {
+  border-color: #82cabc;
+  background: #f0fbf8;
+  color: #005e54;
+  font-size: 16px;
+  min-height: 54px;
+}
+.ss-sim .ss-end {
+  margin-bottom: 0;
+}
+.ss-sim .ss-end button {
+  background: white;
+  border-color: var(--line);
+  color: #495c70;
+  font-size: 15px;
+}
+.ss-sim .ss-end button:last-child {
+  color: #a52f38;
+}
+.ss-sim .ss-figure {
+  font-size: 46px;
+  font-weight: 750;
+  line-height: 1.2;
+  margin-top: 10px;
+}
+.ss-sim .ss-figure small {
+  font-size: 18px;
+  color: #627688;
+}
+.ss-sim .ss-list {
+  margin: 18px 0;
+}
+.ss-sim .ss-list div {
+  display: grid;
+  grid-template-columns: auto 1fr 32px;
+  gap: 9px;
+  padding: 10px 0;
+  font-size: 14px;
+  text-align: right;
+  border-top: 1px solid #e6edf1;
+}
+.ss-sim .ss-list span {
+  color: #536980;
+}
+.ss-sim .ss-list strong {
+  color: var(--accent);
+}
+.ss-sim :is(.ss-notes, .ss-report) {
+  padding: 16px;
+  background: #eef6fa;
+  border-radius: 12px;
+}
+.ss-sim :is(.ss-notes, .ss-report) p {
+  margin-top: 5px;
+}
+.ss-sim .ss-report {
+  background: #ebf9f5;
+}
+.ss-sim .ss-report h3 {
+  font-size: 22px;
+  color: var(--accent);
+}
+.ss-sim .ss-report p {
+  font-size: 16px;
+  color: var(--ink);
+  margin-bottom: 15px;
+}
+.ss-sim ul {
+  list-style: disc;
+  padding-left: 20px;
+  margin: 6px 0 15px;
+  font-size: 15px;
+}
+.ss-sim details {
+  margin-top: 16px;
+}
+.ss-sim summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 0;
+}
+.ss-sim .ss-turn {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  display: flow-root;
+}
+.ss-sim .ss-turn button {
+  float: right;
+}
+.ss-sim .ss-turn p {
+  margin: 7px 0;
+  font-size: 16px;
+}
+.ss-sim .ss-turn b {
+  color: var(--accent);
+  display: inline-block;
+  padding: 9px 0;
+}
+.ss-sim footer {
+  margin-top: 18px;
+  font-size: 13px;
+}
+@container (max-width:780px) {
+  .ss-sim .ss-grid {
+    grid-template-columns: 1fr;
+  }
+  .ss-sim label {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ss-sim .ss-toolbar {
+    gap: 9px;
+  }
+  .ss-sim .ss-toolbar button {
+    padding: 7px 9px;
+  }
+}
+@container (max-width:425px) {
+  .ss-sim .ss-options {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .ss-sim .ss-options button {
+    min-height: 46px;
+  }
+  .ss-sim .ss-end {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ss-sim .ss-speaker button {
+    font-size: 13px;
+    padding: 2px;
+  }
+  .ss-sim .ss-speaker strong {
+    height: 35px;
+    width: 35px;
+  }
+  .ss-sim .ss-top {
+    gap: 4px;
+  }
+  .ss-sim .ss-speaker {
+    gap: 5px;
+  }
+  .ss-sim .ss-toolbar select {
+    max-width: 100%;
+    padding: 8px;
+  }
+  .ss-sim .ss-toggle button {
+    padding: 6px 8px;
+  }
+}
