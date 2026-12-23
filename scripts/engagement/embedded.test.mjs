@@ -375,3 +375,37 @@ test(
     });
   },
 );
+
+test("Recording login accepts an SDK user token without exchanging it or registering a number", async () => {
+  const embedded = load(
+    "lib/engagement/embedded.ts",
+    {
+      "@/lib/supabase/admin": {},
+      "./whatsapp": wa,
+      "./embedded-events": events,
+    },
+    { process: { env } },
+  );
+  const rec = load(
+    "lib/engagement/recording.ts",
+    { "./embedded": embedded },
+    { fetch: () => assert.fail("unexpected network call") },
+  );
+  const ctx = {
+    org: scope.org,
+    cfg: { app: scope.app, key },
+    data: { id: scope.ticket },
+    route: {
+      waba: assets.waba_id,
+      sender: assets.phone_number_id,
+      number: phone,
+    },
+  };
+  const box = await rec.sessionKey(ctx, token, "token");
+  assert.ok(!box.includes(token));
+  assert.equal(rec.recordingCredential(ctx, box), token);
+  assert.throws(() =>
+    rec.recordingCredential({ ...ctx, data: { id: crypto.randomUUID() } }, box),
+  );
+  await assert.rejects(rec.sessionKey(ctx, "short", "token"));
+});
