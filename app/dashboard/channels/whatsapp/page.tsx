@@ -2,7 +2,7 @@ import { indianMobile } from "@/lib/engagement/phone";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { owner, channel, waPage } from "@/lib/engagement/workspace";
+import { owner, channel, testPermit, waPage } from "@/lib/engagement/workspace";
 import { manageWhatsApp } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,23 @@ const date = (value: string) =>
     year: "numeric",
   }) + " IST";
 const notices = new Map([
+  ["access", "No message sent. Check temporary access to this test sender."],
+  [
+    "unverified",
+    "No message sent. Meta could not confirm the approved hello_world template in en_US.",
+  ],
+  [
+    "blocked",
+    "Test unavailable or already claimed. Check the inbox before continuing.",
+  ],
+  [
+    "review",
+    "Check Meta and the inbox for the original test result. Do not resend.",
+  ],
+  [
+    "accepted",
+    "Meta accepted the test. Open the conversation for delivery status.",
+  ],
   [
     "requested",
     "Number saved for review. The current WhatsApp provider is unchanged.",
@@ -525,7 +542,16 @@ async function Templates({
     </div>
   );
 }
-async function NumberSetup({ org, status }: { org: string; status: Status }) {
+async function NumberSetup({
+  org,
+  actor,
+  status,
+}: {
+  org: string;
+  actor: string;
+  status: Status;
+}) {
+  const grant = await testPermit(org, actor, status);
   const a = status.account;
   const request = await createAdminClient()
     .from("whatsapp_requests")
@@ -560,6 +586,43 @@ async function NumberSetup({ org, status }: { org: string; status: Status }) {
                 The server needs a matching Meta access token for template sync
                 and sending.
               </p>
+            )}
+            {grant && (
+              <form
+                action={manageWhatsApp}
+                autoComplete="off"
+                className="space-y-4 border-t border-slate-700 pt-4"
+              >
+                <Fields org={org} task="sandbox" id={grant.id} />
+                <h3 className="font-semibold">One-time sandbox test</h3>
+                <p className="text-sm text-slate-300">
+                  Send hello_world (en_US) to {phoneLabel(grant.phone)} only.
+                  Expires {date(grant.expires_at)}. Customer sending stays
+                  paused.
+                </p>
+                <label className="block text-sm">
+                  Temporary Meta test token
+                  <input
+                    className={field}
+                    required
+                    type="password"
+                    name="credential"
+                    minLength={40}
+                    maxLength={4096}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                <p className="text-sm text-slate-400">
+                  Use a temporary token for this test account only. SalesSetu
+                  uses it for this request and does not save it.
+                </p>
+                <label className="block text-sm">
+                  <input type="checkbox" name="confirm" value="yes" required />{" "}
+                  This test recipient agreed to one Hello World message.
+                </label>
+                <button className={button}>Send one test message</button>
+              </form>
             )}
             {a.send_enabled && (
               <form action={manageWhatsApp}>
@@ -642,8 +705,8 @@ async function NumberSetup({ org, status }: { org: string; status: Status }) {
           </li>
         </ol>
         <p className="text-sm text-amber-200">
-          Never paste credentials or verification codes here. A setup request
-          does not transfer a number or change your existing provider.
+          Keep credentials and verification codes out of setup requests. A setup
+          request does not transfer a number or change your existing provider.
         </p>
       </section>
     </div>
@@ -724,7 +787,7 @@ export default async function WorkspaceWhatsApp({
       ) : view === "templates" ? (
         <Templates org={org} p={p} status={status} />
       ) : view === "number" ? (
-        <NumberSetup org={org} status={status} />
+        <NumberSetup org={org} actor={actor} status={status} />
       ) : (
         <Inbox org={org} actor={actor} p={p} linked={status.paired} />
       )}

@@ -223,3 +223,58 @@ test("Live route implementation verifies challenges and signed receipts with sen
   assert.equal(saved[0].data.sender, other.sender);
   assert.equal(saved[0].data.event_state, "stop");
 });
+
+test("Temporary sandbox access checks sender and template before one reserved POST", async () => {
+  const secret = "X".repeat(60);
+  const pub = { ...options({ enabled: false }), WA_PILOT_ENABLED: "false" };
+  const mock = (url) =>
+    url.endsWith("/messages")
+      ? { messages: [{ id: "wamid.test" }] }
+      : url.includes("phone_numbers")
+        ? { data: [{ id: other.sender, display_phone_number: other.number }] }
+        : {
+            data: [
+              {
+                name: "hello_world",
+                language: "en_US",
+                status: "APPROVED",
+                components: [{ type: "BODY", text: "Hello World" }],
+              },
+            ],
+          };
+  const { wa, calls } = harness(pub, mock);
+  let used = false;
+  const run = () =>
+    wa.testSandbox(key, other.number, secret, "test-id", async () => {
+      if (used) return null;
+      used = true;
+      return target;
+    });
+  assert.equal((await run()).id, "wamid.test");
+  assert.equal(await run(), "blocked");
+  const posts = calls.filter((c) => c.opts.method === "POST");
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].opts.headers.Authorization, "Bearer " + secret);
+  const body = JSON.parse(posts[0].opts.body);
+  assert.equal(body.to, target.slice(1));
+  assert.equal(body.template.name, "hello_world");
+  assert.equal(body.biz_opaque_callback_data, "test-id");
+  assert.ok(!JSON.stringify(body).includes(secret));
+  assert.equal(wa.canSendTo(key, target), false);
+  assert.equal(wa.workspaceRoute(key).token, "stub");
+  for (const [cfg, fixture] of [
+    [options(), mock],
+    [options({ enabled: false, sandbox: false }), mock],
+    [pub, () => ({ data: [] })],
+    [pub, (url) => (url.includes("phone_numbers") ? mock(url) : { data: [] })],
+  ]) {
+    const provider = harness(cfg, fixture);
+    await provider.wa.testSandbox(key, other.number, secret, "test-id", () =>
+      assert.fail("must not claim"),
+    );
+    assert.equal(
+      provider.calls.filter((c) => c.opts.method === "POST").length,
+      0,
+    );
+  }
+});

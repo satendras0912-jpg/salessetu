@@ -256,6 +256,7 @@ test(
       await role("authenticated", owner);
       for (const table of [
         "whatsapp_accounts",
+        "whatsapp_test_permits",
         "whatsapp_templates",
         "whatsapp_requests",
       ]) {
@@ -288,6 +289,80 @@ test(
         { code: "23505" },
       );
       await register(alternate, "1002", "2002", "+15550000002");
+      await role("postgres");
+      const testFunction = await value(
+        "select pg_get_functiondef('public.reserve_whatsapp_test(uuid,uuid,text,text,uuid)'::regprocedure)",
+      );
+      await db.exec(
+        testFunction.replace(
+          "(clock_timestamp() at time zone 'Asia/Kolkata')::time",
+          "time '12:00'",
+        ),
+      );
+      const testPhone = "+918000000001";
+      const inboundId = await value(
+        "insert into engagement_messages(organization_id,phone,channel,state,provider_id) values($1,$2,'whatsapp','reply','wamid.testin') returning id",
+        [org, testPhone],
+      );
+      const permit = await value(
+        "insert into whatsapp_test_permits(organization_id,actor_id,inbound_id,waba_id,sender_id,expires_at) values($1,$2,$3,'1001','2001',now()+interval '15 minutes') returning id",
+        [org, owner, inboundId],
+      );
+      const tryTest = (tenant, who, from = "2001") =>
+        value("select reserve_whatsapp_test($1,$2,'1001',$3,$4)", [
+          tenant,
+          who,
+          from,
+          permit,
+        ]);
+      await role("authenticated", owner);
+      await assert.rejects(tryTest(org, owner), { code: "42501" });
+      await role("service_role");
+      await assert.rejects(
+        one("delete from whatsapp_test_permits where id=$1", [permit]),
+        { code: "42501" },
+      );
+      assert.equal(await tryTest(org, agent), null);
+      assert.equal(await tryTest(alternate, outsider), null);
+      assert.equal(await tryTest(org, owner, "2002"), null);
+      await role("postgres");
+      await one(
+        "update whatsapp_test_permits set created_at=now()-interval '10 minutes',expires_at=now()-interval '1 minute' where id=$1",
+        [permit],
+      );
+      assert.equal(await tryTest(org, owner), null);
+      await one(
+        "update whatsapp_test_permits set created_at=now(),expires_at=now()+interval '10 minutes' where id=$1",
+        [permit],
+      );
+      await one(
+        "update whatsapp_accounts set sandbox=false where organization_id=$1",
+        [org],
+      );
+      assert.equal(await tryTest(org, owner), null);
+      await one(
+        "update whatsapp_accounts set sandbox=true where organization_id=$1",
+        [org],
+      );
+      await role("service_role");
+      assert.equal(await tryTest(org, owner), testPhone);
+      assert.equal(await tryTest(org, owner), null);
+      await one(
+        "select record_india_whatsapp_event($1,$2,'wamid.out_test','delivered',null,$3)",
+        [org, testPhone, permit],
+      );
+      assert.equal(
+        await value("select state from engagement_messages where id=$1", [
+          permit,
+        ]),
+        "delivered",
+      );
+      await role("postgres");
+      await one("delete from engagement_messages where id in ($1,$2)", [
+        permit,
+        inboundId,
+      ]);
+      await role("service_role");
       const sync = (tenant, waba, phone, items) =>
         one("select sync_workspace_whatsapp($1,$2,$3,$4)", [
           tenant,
