@@ -102,13 +102,13 @@ export default function Studio({
       fb.login(
         (r) => {
           const a = r.authResponse;
-          const v = a?.code || a?.accessToken;
+          const v = a?.accessToken || a?.code;
           if (!v) {
             fail();
             return;
           }
           run("Verifying sign-in…");
-          loginForTest(test, v, a?.code ? "code" : "token")
+          loginForTest(test, v, a?.accessToken ? "token" : "code")
             .then((k) => {
               if (!k) {
                 fail();
@@ -120,11 +120,9 @@ export default function Studio({
             })
             .catch(fail);
         },
-        {
-          config_id: config,
-          response_type: "code",
-          override_default_response_type: true,
-        },
+        // This configuration is for an existing test account with user login.
+        // Let the JS SDK use its default user response. Embedded Signup is separate.
+        { config_id: config },
       );
     } catch {
       fail();
@@ -230,8 +228,56 @@ export default function Studio({
                       : "Preparing Facebook login…")}
                 </button>
               )}
-              {linked && (
-                <p className={label}>Facebook authorization complete</p>
+              {linked && <p className={label}>Meta authorization received</p>}
+              {!linked && message && !busy && (
+                <details className={muted}>
+                  <summary>
+                    Owner recovery with a temporary Meta test token
+                  </summary>
+                  <form
+                    autoComplete="off"
+                    className="mt-3 space-y-3"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (lock.current) return;
+                      const value = String(
+                        new FormData(e.currentTarget).get("temporary") || "",
+                      ).trim();
+                      e.currentTarget.reset();
+                      lock.current = true;
+                      run("Checking test access…");
+                      try {
+                        const k = await loginForTest(test, value, "token");
+                        if (!k) throw Error();
+                        auth.current = k;
+                        link(true);
+                        note("");
+                      } catch {
+                        note("Unable to verify temporary access.");
+                      } finally {
+                        finish();
+                      }
+                    }}
+                  >
+                    <label>
+                      Temporary Meta test token
+                      <input
+                        autoComplete="off"
+                        name="temporary"
+                        type="password"
+                        required
+                        minLength={40}
+                        maxLength={4096}
+                        className="w-full p-2 bg-slate-950 rounded-lg"
+                      />
+                    </label>
+                    <p>
+                      Use only this test account. No credential is saved in the
+                      CRM.
+                    </p>
+                    <button className={primary}>Check test access</button>
+                  </form>
+                </details>
               )}
             </>
           )}
