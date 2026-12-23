@@ -479,3 +479,50 @@ export async function fetchTemplates(route: WhatsAppRoute, name?: string) {
     };
   });
 }
+
+// A separate, operator-scoped Meta test sender. No workspace default or user-supplied recipient.
+export async function reviewCatalog(route: WhatsAppRoute, credential: string) {
+  if (
+    !route.sandbox ||
+    route.enabled ||
+    !route.number ||
+    !/^\+1555\d{7}$/.test(route.number) ||
+    typeof credential !== "string" ||
+    !/^[a-zA-Z0-9_.~-]{40,4096}$/.test(credential)
+  )
+    throw Error("Sandbox access required");
+  const c = { ...route, token: credential };
+  await verifyNumber(c, route.number);
+  const rows = await fetchTemplates(c);
+  const selected = rows.find(
+    (t) =>
+      t.name === "hello_world" &&
+      t.language === "en_US" &&
+      t.state === "approved",
+  );
+  return {
+    count: rows.length,
+    selected,
+    templates: rows
+      .slice(0, 30)
+      .map((t) => ({ name: t.name, language: t.language, state: t.state })),
+  };
+}
+export async function sendReview(
+  route: WhatsAppRoute,
+  credential: string,
+  request: string,
+  reserve: () => Promise<string | null>,
+) {
+  const { selected } = await reviewCatalog(route, credential);
+  if (!selected) return null;
+  const dest = await reserve();
+  if (!dest || dest !== indianMobile(dest)) return null;
+  const id = await postTemplate(
+    { ...route, token: credential },
+    dest,
+    request,
+    selected,
+  );
+  return { id, dest };
+}

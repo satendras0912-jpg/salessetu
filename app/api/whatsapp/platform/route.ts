@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { platform } from "@/lib/engagement/embedded";
 import {
   sameSecret,
+  metaEvents,
   verifyMeta,
   verifiedEvents,
 } from "@/lib/engagement/whatsapp";
@@ -59,6 +60,41 @@ export async function POST(request: Request) {
       .not("connected_at", "is", null)
       .is("revoked_at", null);
     if (error) return reply(503);
+    // Sandbox status receipts never enter a customer inbox. Ignore unrecognized account IDs.
+    const external = accounts.filter(
+      (id) => !data.some((row) => row.waba_id === id),
+    );
+    if (
+      external.length &&
+      payload.entry.some(
+        (entry: { changes?: { value?: { statuses?: unknown[] } }[] }) =>
+          entry.changes?.some((change) => change.value?.statuses?.length),
+      )
+    ) {
+      const tests = await db
+        .from("wa_review_tests")
+        .select("waba_id,sender_id")
+        .eq("app_id", c.app)
+        .in("waba_id", external)
+        .not("claimed_at", "is", null);
+      if (tests.error) return reply(503);
+      for (const t of tests.data) {
+        for (const event of metaEvents(raw, t.waba_id, t.sender_id)) {
+          if (!["sent", "delivered", "read", "failed"].includes(event.state))
+            continue;
+          const saved = await db.rpc("wa_review_receipt", {
+            app: c.app,
+            account: t.waba_id,
+            sender: t.sender_id,
+            dest: event.phone,
+            mid: event.id,
+            receipt: event.state,
+            request_ref: event.requestId ?? null,
+          });
+          if (saved.error) return reply(503);
+        }
+      }
+    }
     const events = verifiedEvents(
       raw,
       sig,
