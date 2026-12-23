@@ -38,6 +38,8 @@ export default function Footer() {
               Privacy Policy
             </Link>
 
+            <Link href="/data-deletion" className="text-gray-400 hover:text-cyan-400 transition duration-300">Data Deletion</Link>
+
             <Link
               href="/terms"
               className="text-gray-400 hover:text-cyan-400 transition duration-300"
