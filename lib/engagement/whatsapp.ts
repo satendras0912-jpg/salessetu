@@ -143,6 +143,58 @@ export async function sendFollowup(
     !validLanguage(template.language)
   )
     throw Error("Follow-up unavailable.");
+  return postTemplate(c, number, requestId, template);
+}
+
+// Credentials stay in the current server action. Verify the actual Meta assets
+// before consuming the one-time authorization. Never accept a browser destination.
+export async function testSandbox(
+  org: string,
+  display: string,
+  credential: string,
+  permit: string,
+  reserve: () => Promise<string | null>,
+) {
+  const r = workspaceRoute(org);
+  if (
+    !r?.sandbox ||
+    r.enabled ||
+    (r.number && r.number !== display) ||
+    !/^[A-Za-z0-9_.~-]{40,4096}$/.test(credential)
+  )
+    return "access";
+  const route = { ...r, token: credential };
+  try {
+    await verifyNumber(route, display);
+  } catch {
+    return "access";
+  }
+  const templates = await fetchTemplates(route, "hello_world").catch(() => []);
+  const template = templates.find(
+    (t) =>
+      t.state === "approved" &&
+      t.name === "hello_world" &&
+      t.language === "en_US",
+  );
+  if (!template) return "unverified";
+  const number = await reserve();
+  if (
+    !number ||
+    number === display ||
+    number !== indianMobile(number) ||
+    (r.target && r.target !== number)
+  )
+    return "blocked";
+  const id = await postTemplate(route, number, permit, template);
+  return { id, number };
+}
+
+async function postTemplate(
+  c: WhatsAppRoute & { token: string },
+  number: string,
+  requestId: string,
+  template: ApprovedTemplate,
+) {
   const response = await fetch(
     `https://graph.facebook.com/${c.version}/${c.sender}/messages`,
     {

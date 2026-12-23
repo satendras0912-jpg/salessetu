@@ -96,3 +96,40 @@ export async function approvedSelection(
     return null;
   return { route, selected };
 }
+
+export async function testPermit(
+  org: string,
+  actor: string,
+  status: Awaited<ReturnType<typeof channel>>,
+) {
+  const a = status.account;
+  if (
+    !status.paired ||
+    !a?.sandbox ||
+    a.send_enabled ||
+    workspaceRoute(org)?.enabled !== false
+  )
+    return null;
+  const db = createAdminClient();
+  const permit = await db
+    .from("whatsapp_test_permits")
+    .select("id,inbound_id,expires_at")
+    .eq("organization_id", org)
+    .eq("actor_id", actor)
+    .eq("sender_id", a.sender_id)
+    .eq("waba_id", a.waba_id)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (permit.error || !permit.data) return null;
+  const { id, inbound_id, expires_at } = permit.data;
+  const messages = await db
+    .from("engagement_messages")
+    .select("id,phone,state")
+    .eq("organization_id", org)
+    .eq("channel", "whatsapp")
+    .in("id", [id, inbound_id]);
+  if (messages.error || messages.data.length !== 1) return null;
+  const reply = messages.data[0];
+  if (reply.id !== inbound_id || reply.state !== "reply") return null;
+  return { id, expires_at, phone: reply.phone };
+}

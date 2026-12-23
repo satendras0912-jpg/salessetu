@@ -2,9 +2,16 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { owner, uuid, channel, waPage } from "@/lib/engagement/workspace";
+import {
+  owner,
+  uuid,
+  channel,
+  testPermit,
+  waPage,
+} from "@/lib/engagement/workspace";
 import {
   workspaceRoute,
+  testSandbox,
   fetchTemplates,
   validName,
   validLanguage,
@@ -91,6 +98,52 @@ async function update(org: string, actor: string, form: FormData) {
   }
   const status = await channel(org);
   const r = workspaceRoute(org);
+  if (task === "sandbox") {
+    const grant = await testPermit(org, actor, status);
+    if (
+      !grant ||
+      grant.id !== id ||
+      !uuid.test(id) ||
+      !status.account ||
+      !r ||
+      get("confirm") !== "yes"
+    )
+      return "blocked";
+    let claimed = false;
+    try {
+      const response = await testSandbox(
+        org,
+        status.account.display_number,
+        get("credential"),
+        id,
+        async () => {
+          const claim = await db.rpc("reserve_whatsapp_test", {
+            org,
+            actor,
+            account: r.waba,
+            sender: r.sender,
+            permit: id,
+          });
+          if (claim.error || !claim.data || claim.data !== grant.phone)
+            return null;
+          claimed = true;
+          return claim.data;
+        },
+      );
+      if (typeof response === "string") return response;
+      const receipt = await db.rpc("record_india_whatsapp_event", {
+        org,
+        dest: response.number,
+        message_id: response.id,
+        new_state: "accepted",
+        content: null,
+        correlation: id,
+      });
+      return receipt.error ? "review" : "accepted";
+    } catch {
+      return claimed ? "review" : "blocked";
+    }
+  }
   if (task === "request" && !status.account) {
     const number = get("number").replace(/[ ()-]/g, "");
     if (!/^\+[1-9]\d{7,14}$/.test(number) || get("confirm") !== "yes")
@@ -184,7 +237,9 @@ export async function manageWhatsApp(form: FormData) {
   revalidatePath("/dashboard/channels", "layout");
   const view = ["draft", "discard", "sync"].includes(String(form.get("task")))
     ? "templates"
-    : form.get("task") === "review"
+    : form.get("task") === "review" ||
+        result === "accepted" ||
+        result === "review"
       ? "inbox"
       : "number";
   redirect(waPage + "?view=" + view + "&notice=" + result);
