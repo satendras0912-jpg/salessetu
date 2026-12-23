@@ -50,6 +50,8 @@ type LeadRow = {
   fake_score: number | string | null;
 
   consent_status: string;
+  do_not_call: boolean;
+  do_not_whatsapp: boolean;
 
   campaign_name: string | null;
   utm_source: string | null;
@@ -141,6 +143,8 @@ const LEAD_SELECT = `
   fake_status,
   fake_score,
   consent_status,
+  do_not_call,
+  do_not_whatsapp,
   campaign_name,
   utm_source,
   utm_medium,
@@ -714,6 +718,8 @@ export async function getLeadList(
         fakeScore: toNumber(lead.fake_score),
 
         consentStatus: lead.consent_status,
+        doNotCall: lead.do_not_call,
+        doNotWhatsapp: lead.do_not_whatsapp,
 
         campaignName: lead.campaign_name,
         utmSource: lead.utm_source,

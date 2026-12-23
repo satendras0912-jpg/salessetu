@@ -189,7 +189,7 @@ const navigationItems: NavigationItem[] = [
   },
   {
     href: "/dashboard/pilot-launch",
-    label: "Pilot Launch",
+    label: "Workspace setup",
     description: "Tenant setup checklist",
     permission: "dashboard.view",
     ownerOnly: true,
@@ -205,10 +205,7 @@ function isNavigationItemActive(
     return pathname === item.href;
   }
 
-  return (
-    pathname === item.href ||
-    pathname.startsWith(`${item.href}/`)
-  );
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
 function NavigationLink({
@@ -231,9 +228,7 @@ function NavigationLink({
           : "border-transparent text-slate-300 hover:border-slate-700 hover:bg-slate-900 hover:text-white",
       ].join(" ")}
     >
-      <span className="block font-semibold">
-        {item.label}
-      </span>
+      <span className="block font-semibold">{item.label}</span>
 
       <span
         className={[
@@ -265,13 +260,30 @@ export default function DashboardSidebar({
       return true;
     }
 
-    return permissionCodes.includes(item.permission) &&
-      (!item.additionalPermission || permissionCodes.includes(item.additionalPermission));
+    return (
+      permissionCodes.includes(item.permission) &&
+      (!item.additionalPermission ||
+        permissionCodes.includes(item.additionalPermission))
+    );
   };
 
-  const visibleNavigationItems =
-    navigationItems.filter(canAccess);
+  const visibleNavigationItems = navigationItems.filter(canAccess);
 
+  const mainNav = [
+    ["/dashboard", "Today"],
+    ["/dashboard/leads", "Leads"],
+    ["/dashboard/site-visits", "Visits"],
+    isOwner
+      ? ["/dashboard/channels/whatsapp", "Inbox"]
+      : ["/dashboard/follow-ups", "Tasks"],
+  ].filter(
+    ([href]) =>
+      visibleNavigationItems.some((item) => item.href === href) ||
+      (href === "/dashboard/channels/whatsapp" && isOwner),
+  );
+  const other = visibleNavigationItems.filter(
+    (item) => !mainNav.some(([href]) => href === item.href),
+  );
   return (
     <>
       {/* Desktop sidebar */}
@@ -313,11 +325,7 @@ export default function DashboardSidebar({
           className="flex-1 space-y-2 overflow-y-auto px-4 py-5"
         >
           {visibleNavigationItems.map((item) => (
-            <NavigationLink
-              key={item.href}
-              item={item}
-              pathname={pathname}
-            />
+            <NavigationLink key={item.href} item={item} pathname={pathname} />
           ))}
         </nav>
 
@@ -346,30 +354,57 @@ export default function DashboardSidebar({
 
         <nav
           aria-label="Mobile dashboard navigation"
-          className="mt-4 flex gap-2 overflow-x-auto pb-1"
+          className="mt-3 flex flex-wrap gap-1"
         >
-          {visibleNavigationItems.map((item) => {
-            const active = isNavigationItemActive(
-              pathname,
-              item,
-            );
-
+          {mainNav.map(([href, label]) => {
+            const active =
+              pathname === href ||
+              (href !== "/dashboard" && pathname.startsWith(href + "/"));
             return (
               <Link
-                key={item.href}
-                href={item.href}
+                key={href}
+                prefetch={false}
+                href={href}
                 aria-current={active ? "page" : undefined}
-                className={[
-                  "shrink-0 rounded-xl border px-4 py-2 text-sm font-medium transition",
-                  active
-                    ? "border-cyan-500 bg-cyan-500/10 text-cyan-300"
-                    : "border-slate-700 text-slate-300 hover:border-slate-500",
-                ].join(" ")}
+                className={
+                  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg px-1 text-sm font-semibold " +
+                  (active
+                    ? "bg-cyan-300 text-slate-950"
+                    : "text-slate-200 hover:bg-slate-800")
+                }
               >
-                {item.label}
+                {label}
               </Link>
             );
           })}
+          {other.length > 0 && (
+            <details
+              key={pathname}
+              className="group min-w-12 flex-1 open:basis-full"
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center rounded-lg bg-slate-800 text-sm font-semibold text-cyan-200">
+                <span className="group-open:hidden">More</span>
+                <span className="hidden group-open:inline">Close menu ↑</span>
+              </summary>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {other.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={false}
+                    aria-current={
+                      isNavigationItemActive(pathname, item)
+                        ? "page"
+                        : undefined
+                    }
+                    className="flex min-h-12 items-center rounded-xl border border-slate-700 p-3 text-sm text-slate-100 aria-[current=page]:border-cyan-300"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+            </details>
+          )}
         </nav>
       </section>
     </>

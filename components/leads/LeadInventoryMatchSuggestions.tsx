@@ -77,12 +77,11 @@ export default function LeadInventoryMatchSuggestions({
             Inventory suggestions
           </p>
           <h2 className="mt-3 text-2xl font-bold text-white">
-            Verified availability matched to this lead
+            Top property matches
           </h2>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-            Ranking is based on the lead&apos;s recorded project, location,
-            property type, bedroom and budget requirements. This is read-only:
-            it does not assign, reserve, route, notify or contact anyone.
+            Up to three verified options within the recorded price limits. Review the matched criteria and confirm current availability. Ranking considers project, location,
+            property type, bedroom and budget requirements. Reviewing a suggestion does not reserve stock or contact the buyer.
           </p>
         </div>
 
@@ -127,7 +126,7 @@ export default function LeadInventoryMatchSuggestions({
                   </p>
                 </div>
                 <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-sm font-bold text-cyan-200">
-                  {suggestion.score}% match
+                  {suggestion.score}/100 fit
                 </span>
               </div>
 

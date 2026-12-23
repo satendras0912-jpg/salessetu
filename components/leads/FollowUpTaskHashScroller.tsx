@@ -7,7 +7,7 @@ const TASK_HASH_PREFIX = "#follow-up-task-";
 function scrollToTaskFromHash() {
   const hash = window.location.hash;
 
-  if (!hash.startsWith(TASK_HASH_PREFIX)) {
+  if (!hash.startsWith(TASK_HASH_PREFIX) && !hash.startsWith("#site-visit-")) {
     return;
   }
 

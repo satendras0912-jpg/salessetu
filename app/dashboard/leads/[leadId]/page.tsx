@@ -1,3 +1,4 @@
+import BuyerJourney from "@/components/leads/BuyerJourney";
 import { localPilotReady, setupFor } from "@/lib/voice/tenant";
 import { canQueueIndiaCall, bolnaConfig } from "@/lib/ai-calling/providers/bolna";
 import { tenantRoute } from "@/lib/engagement/embedded";
@@ -719,6 +720,7 @@ export default async function LeadDetailPage({
 
   return (
     <div className="space-y-8">
+      <BuyerJourney lead={lead} org={organizationId} access={detailAccess} deals={canViewDeals} financial={isOwner && context.membership?.organizationId===organizationId}/>
       <LeadDetailView
         lead={lead}
         access={detailAccess}
