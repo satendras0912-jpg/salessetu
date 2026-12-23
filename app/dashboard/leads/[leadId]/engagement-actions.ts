@@ -70,7 +70,7 @@ export async function engagementAction(previous: string, form: FormData) {
     });
     if (reserved.error || reserved.data !== true)
       return "No message sent. Check consent, exclusions, recent contact and pilot hours (9 am to 7 pm IST).";
-    const id = await sendFollowup(org, phone, requestId, selected);
+    const id = await sendFollowup(org, phone, requestId, selected,route);
     const saved = await admin.rpc("record_india_whatsapp_event", {
       org,
       dest: phone,
