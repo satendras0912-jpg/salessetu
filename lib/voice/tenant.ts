@@ -7,7 +7,7 @@ export async function setupFor(org: string) {
   const result = await createAdminClient()
     .from("tenant_voice_setup")
     .select(
-      "organization_id,legal_name,entity_type,phase,prepared_by,parent_auth_id,sub_auth_id,kyc_state,calls_blocked,checked_at,agent_ref,caller_id,connection_id,pilot_authorized",
+      "organization_id,legal_name,entity_type,phase,prepared_by,parent_auth_id,sub_auth_id,kyc_state,calls_blocked,checked_at,agent_ref,caller_id,connection_id,pilot_authorized,owner_enabled,monthly_call_limit,script_style",
     )
     .eq("organization_id", org)
     .eq("enabled", true)
@@ -41,11 +41,15 @@ export async function refresh(row: Setup) {
     .update({
       ...status,
       checked_at: new Date().toISOString(),
-      ...(status.calls_blocked ? { pilot_authorized: false } : {}),
+      ...(status.calls_blocked
+        ? { pilot_authorized: false, owner_enabled: false }
+        : {}),
     })
     .eq("organization_id", row.organization_id)
     .eq("enabled", true)
     .eq("parent_auth_id", p.id)
+    .eq("legal_name", row.legal_name)
+    .eq("entity_type", row.entity_type)
     .eq("sub_auth_id", row.sub_auth_id)
     .select("organization_id")
     .single();
@@ -56,6 +60,8 @@ function paired(row: Setup | null, config: Config) {
   return (
     row &&
     row.pilot_authorized === true &&
+    row.owner_enabled === true &&
+    row.monthly_call_limit > 0 &&
     row.kyc_state === "verified" &&
     row.calls_blocked === false &&
     row.sub_auth_id === config.sub &&
@@ -65,19 +71,42 @@ function paired(row: Setup | null, config: Config) {
     !!linkedParent(row)
   );
 }
+export type VoiceMonth = {
+  reserved: number;
+  seconds: number;
+  usd: number;
+  pending: number;
+  missing: number;
+  scored: number;
+  average: number | null;
+  stops: number;
+};
+export async function voiceMonth(org: string): Promise<VoiceMonth> {
+  const { data, error } = await createAdminClient().rpc("voice_month", { org });
+  if (error || !Number.isSafeInteger(data?.reserved))
+    throw Error("Voice usage unavailable");
+  return data;
+}
 export async function localPilotReady(org: string) {
   try {
     const config = bolnaConfig(org);
+    if (!config?.enabled || process.env.BOLNA_PILOT_ENABLED !== "true")
+      return false;
+    const row = await setupFor(org);
     return Boolean(
-      config?.enabled &&
-      process.env.BOLNA_PILOT_ENABLED === "true" &&
-      paired(await setupFor(org), config),
+      row &&
+      paired(row, config) &&
+      (await voiceMonth(org)).reserved < row.monthly_call_limit,
     );
   } catch {
     return false;
   }
 }
-export async function assertDispatchReady(org: string, config: Config) {
+export async function assertDispatchReady(
+  org: string,
+  config: Config,
+  dispatch?: { attempt: string },
+) {
   const row = await setupFor(org);
   if (
     !config.enabled ||
@@ -88,5 +117,24 @@ export async function assertDispatchReady(org: string, config: Config) {
   )
     throw Error("Verification required");
   await checkLine(linkedParent(row), config);
-  if (!paired(await setupFor(org), config)) throw Error("Pilot paused");
+  const current = await setupFor(org);
+  if (!current || !paired(current, config)) throw Error("Pilot paused");
+  if (!dispatch) {
+    if ((await voiceMonth(org)).reserved >= current.monthly_call_limit)
+      throw Error("Monthly limit");
+    return;
+  }
+  if (!dispatch.attempt) throw Error("Missing attempt");
+  const { data, error } = await createAdminClient().rpc("reserve_voice_pilot", {
+    org,
+    attempt: dispatch.attempt,
+    dest: config.target,
+    conn: config.connection,
+    sub_id: config.sub,
+    agent: config.agent,
+    sender: config.from,
+    style: current.script_style,
+  });
+  if (error || data !== true) throw Error("Call held for review");
+  return current.script_style as "hindi" | "hinglish";
 }

@@ -1,4 +1,4 @@
-import { localPilotReady } from "@/lib/voice/tenant";
+import { localPilotReady, setupFor } from "@/lib/voice/tenant";
 import { canQueueIndiaCall, bolnaConfig } from "@/lib/ai-calling/providers/bolna";
 import { tenantRoute } from "@/lib/engagement/embedded";
 import { availableTemplates } from "@/lib/engagement/workspace";
@@ -703,7 +703,9 @@ export default async function LeadDetailPage({
   const voiceEnabled = isOwner && canQueueIndiaCall(organizationId,lead.phone) && await localPilotReady(organizationId) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
   const templates = isOwner && !lead.doNotWhatsapp && lead.consentStatus === "granted"
     ? await availableTemplates(organizationId,indianMobile(lead.whatsappNumber)).catch(()=>[]) : [];
-  const hasChannels = isOwner && Boolean(await tenantRoute(organizationId).catch(()=>null) || bolnaConfig(organizationId));
+  const enrolled = isOwner && context.membership?.organizationId===organizationId &&
+    Boolean(await setupFor(organizationId).catch(()=>null));
+  const hasChannels = isOwner && Boolean(enrolled || await tenantRoute(organizationId).catch(()=>null) || bolnaConfig(organizationId));
   let history: History[] | null = null;
   if (hasChannels) {
     try {
@@ -765,7 +767,7 @@ export default async function LeadDetailPage({
       ) : null}
 
       {hasChannels && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
-        voice={Boolean(bolnaConfig(organizationId))} org={organizationId} templates={templates} />}
+        canBlockVoice={enrolled && !lead.doNotCall && !!indianMobile(lead.phone)} voice={Boolean(bolnaConfig(organizationId))} org={organizationId} templates={templates} />}
       {voiceEnabled ? <LeadAiCallDispatchCard
         leadId={lead.id}
         requestToken={randomUUID()}

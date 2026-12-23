@@ -140,6 +140,7 @@ export async function registerLeadAiCallConsentAction(
       requested_evidence_data: {
         captured_via: "lead_detail_consent_form",
         operator_attested: true,
+        transcript_allowed:readFormValue(formData,"transcriptConsent")==="yes",
         attestation_version: "outbound-ai-call-v1",
       },
     },

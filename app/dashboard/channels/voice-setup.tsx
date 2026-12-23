@@ -1,5 +1,6 @@
 import { voiceSetupAction } from "./actions";
-import { setupFor, localPilotReady } from "@/lib/voice/tenant";
+import { VoiceControls } from "./voice-controls";
+import { setupFor, localPilotReady, voiceMonth } from "@/lib/voice/tenant";
 import { parentConfig } from "@/lib/voice/vobiz";
 import { voiceRoute } from "@/lib/ai-calling/providers/bolna";
 
@@ -10,7 +11,12 @@ const notices = new Map([
   ["wait", "Wait one minute before opening another secure session."],
   ["checked", "Check the latest verification status below."],
   ["bound", "Line paired. Calling stays off until a separate test approval."],
-  ["paused", "Test calling paused. Contact support to resume."],
+  ["paused", "New test calls paused."],
+  ["saved", "Preferences saved. Check the current pilot status below."],
+  [
+    "resumed",
+    "Owner control enabled for the approved test number. No call was placed.",
+  ],
   [
     "unavailable",
     "Could not complete that step. Check the current status or contact support.",
@@ -45,6 +51,7 @@ export default async function VoiceSetup({
       </article>
     );
   const parent = parentConfig();
+  const usage = await voiceMonth(org).catch(() => null);
   const linked = row.phase === "linked";
   const connected = parent && (!linked || row.parent_auth_id === parent.id);
   const prepared = row.prepared_by === actor;
@@ -91,7 +98,9 @@ export default async function VoiceSetup({
       <div>
         <p className="break-words font-medium">{row.legal_name}</p>
         <p className="mt-1 text-sm capitalize text-slate-400">
-          {row.entity_type.replaceAll("_", " ")} · Hindi · Vobiz + Bolna
+          {row.entity_type.replaceAll("_", " ")} ·{" "}
+          {row.script_style === "hinglish" ? "Hinglish" : "Hindi"} · Vobiz +
+          Bolna
         </p>
       </div>
       {message && (
@@ -147,8 +156,8 @@ export default async function VoiceSetup({
         </h3>
         {!connected ? (
           <p className="text-sm text-amber-200">
-            Waiting for the SalesSetu team to connect Vobiz. You can confirm the
-            business name now.
+            Waiting for SalesSetu to confirm the parent account and commercial
+            permission. You can confirm the business name now.
           </p>
         ) : !linked ? (
           <p>Complete the business setup first.</p>
@@ -162,6 +171,16 @@ export default async function VoiceSetup({
                 })}{" "}
                 IST
               </p>
+            )}
+            {row.kyc_state === "failed" && (
+              <p role="alert" className="text-sm text-amber-200">
+                Open Vobiz to check the rejection reason. Match your registered
+                name and document type before correcting the existing
+                application. Do not create another account.
+              </p>
+            )}
+            {row.kyc_state === "partial" && (
+              <p>Finish the outstanding checks on Vobiz, then refresh here.</p>
             )}
             {row.kyc_state === "review" && (
               <p>
@@ -204,8 +223,27 @@ export default async function VoiceSetup({
             agent.
           </p>
         )}
-        {row.pilot_authorized && control("pause", "Pause test calling")}
       </div>
+      <VoiceControls
+        org={org}
+        business={row.legal_name}
+        usage={usage}
+        limit={row.monthly_call_limit}
+        style={row.script_style}
+        ownerEnabled={row.owner_enabled}
+        ready={ready}
+        approved={row.pilot_authorized}
+        operational={
+          !!connected &&
+          !!route?.enabled &&
+          !!route.target &&
+          route.connection === row.connection_id &&
+          route.agent === row.agent_ref &&
+          route.sub === row.sub_auth_id &&
+          route.from === row.caller_id &&
+          process.env.BOLNA_PILOT_ENABLED === "true"
+        }
+      />
     </article>
   );
 }

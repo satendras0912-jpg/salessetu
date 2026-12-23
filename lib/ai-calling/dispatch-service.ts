@@ -530,13 +530,7 @@ export async function dispatchNextAiCall(
       };
     }
 
-    if (isBolna) {
-      const reservation = await admin.rpc("reserve_india_contact", {
-        org: job.organization_id, buyer: job.lead_id, dest: job.phone_number,
-        medium: "bolna", request_id: attempt.id, actor: null, template_name: null, evidence: null,
-      });
-      if (reservation.error || reservation.data !== true) throw new Error("Call held for review.");
-    }
+    // Bolna reserves consent and quota atomically after the final carrier check.
     const dispatchResult =
       await adapter.dispatchCall({
         attemptId:

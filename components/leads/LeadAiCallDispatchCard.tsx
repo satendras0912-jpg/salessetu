@@ -44,7 +44,7 @@ function SubmitButton({
       disabled={disabled}
       className="inline-flex rounded-xl border border-cyan-700 bg-cyan-950/60 px-4 py-2.5 text-sm font-semibold text-cyan-200 transition hover:border-cyan-500 hover:bg-cyan-900/70 disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-900 disabled:text-slate-600"
     >
-      Queue qualification call
+      Queue internal test
     </button>
   );
 }
@@ -87,13 +87,12 @@ export default function LeadAiCallDispatchCard({
       </p>
 
       <h2 className="mt-3 text-2xl font-bold text-white">
-        Queue qualification call
+        Queue internal test
       </h2>
 
       <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-        Create a secure Hinglish qualification call job
-        for this lead. A configured dispatch worker may
-        subsequently place a real customer call.
+        Only the approved team number can receive this test. A dispatch
+        worker can place a real call after you queue it.
       </p>
 
       {hasCallablePhone ? (
@@ -167,6 +166,10 @@ export default function LeadAiCallDispatchCard({
       </span>
     </label>
 
+    <label className="flex items-start gap-3 text-sm leading-6 text-slate-300">
+      <input type="checkbox" name="transcriptConsent" value="yes" disabled={isConsentPending} className="mt-1 h-4 w-4"/>
+      <span>Optional · The recipient separately agreed to transcript and summary review. I included this in the evidence. Audio recording stays off.</span>
+    </label>
     {consentState.message ? (
       <p
         role="status"
@@ -222,12 +225,12 @@ export default function LeadAiCallDispatchCard({
 
             <span>
               <span className="block text-sm font-semibold text-white">
-                Confirm customer call
+                Confirm internal test call
               </span>
 
               <span className="mt-1 block text-sm leading-6 text-slate-400">
                 I understand that queueing this job may
-                result in a real AI call to the lead.
+                place a real AI call to the approved team member.
               </span>
             </span>
           </label>

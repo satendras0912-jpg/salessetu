@@ -138,12 +138,19 @@ export class BolnaAdapter implements AiCallProviderAdapter {
     )
       throw new Error("Indian pilot unavailable.");
     const { assertDispatchReady } = await import("../../voice/tenant");
-    await assertDispatchReady(this.org, this.config);
+    const style = await assertDispatchReady(this.org, this.config, {
+      attempt: input.attemptId,
+    });
+    if (!style) throw Error("Pilot reservation required");
     const result = await this.api("/call", {
       agent_id: agent,
       recipient_phone_number: target,
       from_phone_number: from,
-      user_data: { salessetu_attempt_id: input.attemptId, language: "hi-IN" },
+      user_data: {
+        salessetu_attempt_id: input.attemptId,
+        language: "hi-IN",
+        salessetu_style: style,
+      },
     });
     const id = result.execution_id;
     if (
@@ -160,13 +167,26 @@ export class BolnaAdapter implements AiCallProviderAdapter {
     const result = await this.api("/executions/" + encodeURIComponent(id));
     if (
       (result.execution_id ?? result.id) !== id ||
-      result.agent_id !== this.config.agent
+      result.agent_id !== this.config.agent ||
+      (result.user_number != null &&
+        result.user_number !== this.config.target) ||
+      (asObject(result.telephony_data).to_number != null &&
+        asObject(result.telephony_data).to_number !== this.config.target) ||
+      (asObject(result.telephony_data).from_number != null &&
+        asObject(result.telephony_data).from_number !== this.config.from)
     )
       throw new Error("Execution mismatch.");
     return result;
   }
   async analyzeCall(input: AnalyzeAiCallInput) {
-    const result = await this.execution(input.providerCallId);
+    const result =
+      input.verifiedBolnaExecution ??
+      (await this.execution(input.providerCallId));
+    if (
+      (result.execution_id ?? result.id) !== input.providerCallId ||
+      result.agent_id !== this.config.agent
+    )
+      throw Error("Mismatched analysis");
     if (result.status !== "completed") throw new Error("Execution incomplete.");
     const data = asObject(result.extracted_data);
     const fields = Object.keys(asObject(data.qualification)).length
@@ -191,19 +211,21 @@ export class BolnaAdapter implements AiCallProviderAdapter {
 
 export function stopRequested(result: JsonObject) {
   const data = asObject(result.extracted_data);
-  const fields = Object.keys(asObject(data.qualification)).length
-    ? asObject(data.qualification)
-    : data;
-  const value = asObject(fields.do_not_call).objective ?? fields.do_not_call;
-  const refused = ["enquiry_confirmation", "site_visit_interest"].some((key) =>
-    ["do_not_call", "wrong_number"].includes(
-      String(asObject(fields[key]).objective ?? fields[key]),
-    ),
-  );
-  return (
-    refused ||
-    value === true ||
-    String(value).toLowerCase() === "yes" ||
-    String(value).toLowerCase() === "true"
-  );
+  return [data, asObject(data.qualification)].some((fields) => {
+    const value = asObject(fields.do_not_call).objective ?? fields.do_not_call;
+    const refused = ["enquiry_confirmation", "site_visit_interest"].some(
+      (key) =>
+        ["do_not_call", "wrong_number"].includes(
+          String(asObject(fields[key]).objective ?? fields[key])
+            .trim()
+            .toLowerCase(),
+        ),
+    );
+    return (
+      refused ||
+      ["yes", "true", "1", "do_not_call", "wrong_number", "stop"].includes(
+        String(value).trim().toLowerCase(),
+      )
+    );
+  });
 }

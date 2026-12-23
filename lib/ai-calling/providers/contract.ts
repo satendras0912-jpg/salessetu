@@ -40,6 +40,7 @@ export type AnalyzeAiCallQuestion = {
 };
 
 export type AnalyzeAiCallInput = {
+  verifiedBolnaExecution?: JsonObject;
   providerCallId: string;
   goal: string;
   questions: AnalyzeAiCallQuestion[];

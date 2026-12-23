@@ -26,13 +26,19 @@ export async function engagementAction(previous: string, form: FormData) {
   const client = await createClient();
   const lead = await client
     .from("leads")
-    .select("id,whatsapp_number,do_not_whatsapp")
+    .select("id,phone,whatsapp_number,do_not_whatsapp")
     .eq("organization_id", org)
     .eq("id", buyer)
     .is("deleted_at", null)
     .single();
   if (lead.error || !lead.data) return "Buyer unavailable.";
   try {
+    if(form.get("action")==="stopVoice"){
+      const dest=indianMobile(lead.data.phone);
+      if(!dest||form.get("confirmStop")!=="yes")return "Check the number and confirm the request.";
+      const {data,error}=await createAdminClient().rpc("stop_voice_contact",{org,actor:context.user.id,buyer,dest});
+      return !error&&data===true?"AI-call consent withdrawn. Number blocked.":"Unable to confirm the block. Pause calling and check the lead.";
+    }
     if (form.get("action") === "sync")
       return await syncQualification(org, buyer);
 
