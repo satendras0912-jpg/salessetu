@@ -248,6 +248,83 @@ test(
         record,
       );
       assert.equal(await read("b".repeat(64)), undefined);
+      // Simulate a completed review which is older than the legacy 30-day limit.
+      await db.exec("reset role");
+      await query(
+        "update wa_review_tests set created_at=now()-interval '60 days',expires_at=now()-interval '60 days'+interval '1 hour' where id=$1",
+        record,
+      );
+      const manage = (op, digest, prev = null, who = actor, tenant = org) =>
+        query(
+          "select expires::text as expiry from manage_wa_review_key($1,$2,$3,'55555',$4,$5,$6)",
+          record,
+          tenant,
+          who,
+          prev,
+          op,
+          digest,
+        );
+      for (const role of ["anon", "authenticated"]) {
+        await db.exec("reset role;set role " + role);
+        await assert.rejects(manage("annual", hash), { code: "42501" });
+      }
+      await db.exec("reset role;set role service_role");
+      assert.equal(
+        await manage("annual", hash, null, crypto.randomUUID()),
+        undefined,
+      );
+      assert.equal(
+        await manage("annual", hash, null, actor, crypto.randomUUID()),
+        undefined,
+      );
+      assert.equal(await manage("annual", "bad"), undefined);
+      assert.equal(await manage("unlimited", hash), undefined);
+      const year = await manage("annual", hash);
+      assert.ok(year.expiry);
+      const timing = await query(
+        "select guest_until=guest_issued_at+interval '1 year' as annual, expires_at<now() as closed from wa_review_tests where id=$1",
+        record,
+      );
+      assert.deepEqual(timing, { annual: true, closed: true });
+      assert.deepEqual(
+        Object.keys(await read()).sort(),
+        Object.keys(projected).sort(),
+      );
+      assert.equal(await manage("issue", "d".repeat(64)), undefined);
+      await assert.rejects(
+        query(
+          "update wa_review_tests set guest_until=guest_until+interval '1 day' where id=$1",
+          record,
+        ),
+        { code: "23514" },
+      );
+      await db.exec(
+        "reset role;update organization_members set is_owner=false;set role service_role",
+      );
+      assert.equal(await read(), undefined);
+      assert.equal(
+        await manage("annual", "e".repeat(64), year.expiry),
+        undefined,
+      );
+      await db.exec(
+        "reset role;update organization_members set is_owner=true;set role service_role",
+      );
+      const short = await manage("issue", "d".repeat(64), year.expiry);
+      assert.ok(short.expiry);
+      assert.equal(
+        (
+          await query(
+            "select guest_until=guest_issued_at+interval '7 days' as week from wa_review_tests where id=$1",
+            record,
+          )
+        ).week,
+        true,
+      );
+      assert.equal(await read(), undefined);
+      assert.equal((await read("d".repeat(64))).receipt, "accepted");
+      assert.equal(await manage("revoke", null, year.expiry), undefined);
+      assert.equal((await manage("revoke", null, short.expiry)).expiry, null);
+      assert.equal(await read("d".repeat(64)), undefined);
     });
   },
 );
