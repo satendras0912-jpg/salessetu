@@ -1,4 +1,5 @@
 "use server";
+import { recordingCredential } from "@/lib/engagement/recording";
 import { reviewAccess } from "@/lib/engagement/review";
 import { reviewCatalog, sendReview } from "@/lib/engagement/whatsapp";
 
@@ -20,9 +21,11 @@ export async function testSend(
   test: string,
   credential: string,
   confirmed: boolean,
+  recording = false,
 ) {
-  const ctx = await reviewAccess();
+  const ctx = await reviewAccess(recording === true ? "recording" : "initial");
   if (
+    (recording && !ctx?.data.synced_at) ||
     !ctx ||
     ctx.data.id !== test ||
     confirmed !== true ||
@@ -33,17 +36,22 @@ export async function testSend(
   const scope = { app: cfg.app, account: route.waba, sender: route.sender };
   let held = false;
   try {
-    const result = await sendReview(route, credential, test, async () => {
-      const claim = await db.rpc("claim_wa_review", {
-        tid: test,
-        org,
-        actor,
-        ...scope,
-      });
-      if (claim.error || !claim.data) return null;
-      held = true;
-      return claim.data;
-    });
+    const result = await sendReview(
+      route,
+      recording === true ? recordingCredential(ctx, credential) : credential,
+      test,
+      async () => {
+        const claim = await db.rpc("claim_wa_review", {
+          tid: test,
+          org,
+          actor,
+          ...scope,
+        });
+        if (claim.error || !claim.data) return null;
+        held = true;
+        return claim.data;
+      },
+    );
     if (!result) return "blocked";
     const saved = await db.rpc("wa_review_receipt", {
       ...scope,
