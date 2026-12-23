@@ -65,6 +65,14 @@ const navigationItems: NavigationItem[] = [
     exact: true,
   },
   {
+    href: "/dashboard/channels",
+    label: "Calls & WhatsApp",
+    description: "Simulator and channel setup",
+    ownerOnly: true,
+    permission: "dashboard.view",
+    additionalPermission: "leads.view",
+  },
+  {
     href: "/dashboard/follow-ups",
     label: "Follow-ups",
     description: "Callbacks and next steps",

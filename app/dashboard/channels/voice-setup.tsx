@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { voiceSetupAction } from "./actions";
 import { VoiceControls } from "./voice-controls";
 import { setupFor, localPilotReady, voiceMonth } from "@/lib/voice/tenant";
@@ -103,6 +104,16 @@ export default async function VoiceSetup({
           Bolna
         </p>
       </div>
+      <Link
+        href="/dashboard/channels/simulator"
+        prefetch={false}
+        className="block rounded-xl border border-cyan-400/40 px-4 py-3 text-cyan-200 hover:bg-cyan-400/10"
+      >
+        Try AI Calling Simulator →
+        <span className="block text-sm text-slate-300">
+          Practise with fictional answers. No calls or messages.
+        </span>
+      </Link>
       {message && (
         <p
           role="status"
