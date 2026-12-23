@@ -11,7 +11,7 @@ test('India calling and WhatsApp fail closed for other tenants, caller IDs, reci
   for(const override of [{fromPhoneNumber:null},{fromPhoneNumber:'+12025550123'},{phoneNumber:'+919000000001'},{recordCall:true}]){
     await assert.rejects(h.adapter().dispatchCall({...call,...override}));
   }
-  await assert.rejects(h.wa.sendFollowup('org','+919000000001','id'));
+  await assert.rejects(h.wa.sendFollowup('org','+919000000001','id',{name:"buyer_update",language:"hi",body:"Synthetic"}));
   assert.equal(h.calls.length,0);
   assert.equal(harness({WA_PILOT_ENABLED:'false'}).wa.whatsappConfig('org'),null);
   assert.equal(harness({BOLNA_PILOT_ENABLED:'false'}).voice.canQueueIndiaCall('org',target),false);
@@ -41,13 +41,13 @@ test('Bolna maps questions by code and refuses unmatched or ambiguous executions
 });
 test('Meta accepts only configured templates and requires a provider receipt',async()=>{
   const h=harness({},{messages:[{id:'wamid.1'}]});
-  assert.equal(await h.wa.sendFollowup('org',target,'ref'),'wamid.1');
+  assert.equal(await h.wa.sendFollowup('org',target,'ref',{name:"buyer_update",language:"hi",body:"Synthetic"}),'wamid.1');
   const {url,opts}=h.calls[0];
   assert.equal(url,'https://graph.facebook.com/v23.0/123/messages');
   assert.equal(opts.redirect,'error');
   assert.equal(JSON.parse(opts.body).template.name,'buyer_update');
   assert.equal(JSON.parse(opts.body).to,target.slice(1));
-  await assert.rejects(harness().wa.sendFollowup('org',target,'ref'));
+  await assert.rejects(harness().wa.sendFollowup('org',target,'ref',{name:"buyer_update",language:"hi",body:"Synthetic"}));
 });
 test('Meta verifies raw body, workspace sender and opt-outs including Hindi and buttons',()=>{
   const {wa}=harness();

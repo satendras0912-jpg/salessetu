@@ -1,6 +1,7 @@
 import { localPilotReady } from "@/lib/voice/tenant";
 import { canQueueIndiaCall, bolnaConfig } from "@/lib/ai-calling/providers/bolna";
-import { whatsappConfig } from "@/lib/engagement/whatsapp";
+import { workspaceRoute } from "@/lib/engagement/whatsapp";
+import { availableTemplates } from "@/lib/engagement/workspace";
 import { indianMobile } from "@/lib/engagement/phone";
 import EngagementPanel, {type History} from "@/components/leads/EngagementPanel";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -700,10 +701,11 @@ export default async function LeadDetailPage({
     );
 
   const voiceEnabled = isOwner && canQueueIndiaCall(organizationId,lead.phone) && await localPilotReady(organizationId) && !lead.doNotCall && lead.consentStatus !== "withdrawn";
-  const wa = whatsappConfig(organizationId);
-  const waReady = wa && wa.target === indianMobile(lead.whatsappNumber) && !lead.doNotWhatsapp && lead.consentStatus === "granted";
+  const templates = isOwner && !lead.doNotWhatsapp && lead.consentStatus === "granted"
+    ? await availableTemplates(organizationId,indianMobile(lead.whatsappNumber)).catch(()=>[]) : [];
+  const hasChannels = isOwner && Boolean(workspaceRoute(organizationId) || bolnaConfig(organizationId));
   let history: History[] | null = null;
-  if (isOwner && (organizationId === process.env.ENGAGEMENT_ORG_ID || Boolean(bolnaConfig(organizationId)))) {
+  if (hasChannels) {
     try {
       const recent = await createAdminClient().from("engagement_messages")
         .select("id,channel,state,template,body,created_at")
@@ -762,8 +764,8 @@ export default async function LeadDetailPage({
         />
       ) : null}
 
-      {isOwner && (organizationId === process.env.ENGAGEMENT_ORG_ID || Boolean(bolnaConfig(organizationId))) && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
-        voice={Boolean(bolnaConfig(organizationId))} template={waReady ? wa.name+" ("+wa.language+")" : null} />}
+      {hasChannels && <EngagementPanel leadId={lead.id} requestId={randomUUID()} history={history}
+        voice={Boolean(bolnaConfig(organizationId))} org={organizationId} templates={templates} />}
       {voiceEnabled ? <LeadAiCallDispatchCard
         leadId={lead.id}
         requestToken={randomUUID()}

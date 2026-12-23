@@ -59,6 +59,8 @@ export function harness(overrides = {}, reply = {}) {
         exports,
         Buffer,
         AbortSignal,
+        URL,
+        URLSearchParams,
         process: { env: cfg },
         require(name) {
           if (name.endsWith("/voice/tenant"))
@@ -73,7 +75,11 @@ export function harness(overrides = {}, reply = {}) {
         },
         async fetch(url, opts) {
           calls.push({ url, opts });
-          return { ok: true, json: async () => reply };
+          return {
+            ok: true,
+            json: async () =>
+              typeof reply === "function" ? reply(url, opts) : reply,
+          };
         },
       },
     );
