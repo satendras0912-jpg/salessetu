@@ -90,7 +90,7 @@ export default async function DashboardPage() {
   const snapshot = await getSalesDashboardSnapshot();
   if (snapshot.status === "ready") {
     return <>
-      {context.membership?.isOwner && <Link className="mb-4 inline-block rounded-xl border border-cyan-700 px-4 py-3 text-sm font-medium text-cyan-200" href="/dashboard/channels">Calls &amp; WhatsApp →</Link>}
+      {context.membership?.isOwner && <div className="flex flex-wrap gap-x-3"><Link className="mb-4 inline-block rounded-xl border border-cyan-700 px-4 py-3 text-sm font-medium text-cyan-200" href="/dashboard/channels">Calls &amp; WhatsApp →</Link><Link className="mb-4 inline-block rounded-xl border border-emerald-700 px-4 py-3 text-sm font-medium text-emerald-200" href="/dashboard/channels/whatsapp">WhatsApp inbox →</Link></div>}
       <VisualSalesDashboard data={snapshot.data} organizationName={context.organization?.name ?? "SalesSetu Workspace"} />
     </>;
   }

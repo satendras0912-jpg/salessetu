@@ -237,9 +237,141 @@ test(
       );
       await role("service_role");
       assert.equal(await waReserve(agent), false);
-      assert.equal(await waReserve(), true);
+      // No remote workspace is connected to this isolated replay.
+      const alternate = randomUUID(),
+        outsider = randomUUID();
+      await role("postgres");
+      await one(
+        "insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values($1,$2,'{}','{}')",
+        [outsider, outsider + "@example.invalid"],
+      );
+      await one(
+        "insert into organizations(id,name,slug,organization_type) values($1,'Isolation fixture','isolation-wa','brokerage')",
+        [alternate],
+      );
+      await one(
+        "insert into organization_members(organization_id,user_id,is_owner) values($1,$2,true)",
+        [alternate, outsider],
+      );
+      await role("authenticated", owner);
+      for (const table of [
+        "whatsapp_accounts",
+        "whatsapp_templates",
+        "whatsapp_requests",
+      ]) {
+        await assert.rejects(one("select * from " + table), { code: "42501" });
+      }
+      await assert.rejects(
+        one("select * from workspace_whatsapp_inbox($1,$2,'all','',0)", [
+          org,
+          owner,
+        ]),
+        { code: "42501" },
+      );
+      await role("service_role");
+      const register = (tenant, waba, phone, number) =>
+        one(
+          "insert into whatsapp_accounts(organization_id,waba_id,sender_id,display_number) values($1,$2,$3,$4)",
+          [tenant, waba, phone, number],
+        );
+      await register(org, "1001", "2001", "+15550000001");
+      await assert.rejects(
+        register(alternate, "1002", "2001", "+15550000002"),
+        { code: "23505" },
+      );
+      await assert.rejects(
+        register(alternate, "1001", "2002", "+15550000002"),
+        { code: "23505" },
+      );
+      await assert.rejects(
+        register(alternate, "1002", "2002", "+15550000001"),
+        { code: "23505" },
+      );
+      await register(alternate, "1002", "2002", "+15550000002");
+      const sync = (tenant, waba, phone, items) =>
+        one("select sync_workspace_whatsapp($1,$2,$3,$4)", [
+          tenant,
+          waba,
+          phone,
+          JSON.stringify(items),
+        ]);
+      const body = "Synthetic";
+      const approved = [
+        { name: "buyer_update", language: "hi", state: "approved", body },
+      ];
+      await assert.rejects(sync(org, "1002", "2002", approved), /unavailable/);
+      await sync(org, "1001", "2001", approved);
+      await sync(alternate, "1002", "2002", approved);
+      const template = (tenant) =>
+        value(
+          "select id from whatsapp_templates where organization_id=$1 and source='meta'",
+          [tenant],
+        );
+      const tid = await template(org),
+        wrong = await template(alternate);
+      const draft = await value(
+        "insert into whatsapp_templates(organization_id,name,language,body) values($1,'buyer_update','hi','Draft') returning id",
+        [org],
+      );
+      const reserve = (id, actor = owner, expected = body) =>
+        value(
+          "select reserve_workspace_whatsapp($1,'1001','2001',$2,$3,$4,$5,$6,'synthetic opt-in reference',$7)",
+          [org, id, buyer, target, request, actor, expected],
+        );
+      assert.equal(await reserve(tid), false);
+      await one(
+        "update whatsapp_accounts set send_enabled=true where organization_id=$1",
+        [org],
+      );
+      for (const testId of [draft, wrong])
+        assert.equal(await reserve(testId), false);
+      assert.equal(await reserve(tid, outsider), false);
+      assert.equal(await reserve(tid, owner, "stale"), false);
+      await sync(org, "1001", "2001", []);
+      assert.equal(await reserve(tid), false);
+      await sync(org, "1001", "2001", approved);
+      assert.equal(await reserve(tid), true);
+      assert.equal(await reserve(tid), false);
+      const inbox = (tenant, who, bucket = "all") =>
+        one("select * from workspace_whatsapp_inbox($1,$2,$3,'',0)", [
+          tenant,
+          who,
+          bucket,
+        ]);
+      assert.equal(await inbox(org, outsider), undefined);
+      assert.equal(await inbox(org, agent), undefined);
+      assert.equal((await inbox(org, owner)).preview, "buyer_update");
+      const inbound = (tenant, account, sender, id, event = "reply") =>
+        one(
+          "select receive_workspace_whatsapp($1,$2,$3,$4,$5,$6,'Private reply',null)",
+          [tenant, account, sender, target, id, event],
+        );
+      await inbound(alternate, "1001", "2001", "wamid.reply");
+      assert.equal(await inbox(alternate, outsider), undefined);
+      await inbound(alternate, "1002", "2002", "wamid.reply");
+      await inbound(alternate, "1002", "2002", "wamid.reply");
+      assert.equal(
+        Number((await inbox(alternate, outsider, "unread")).unread),
+        1,
+      );
+      assert.equal(
+        await value(
+          "select lead_id from engagement_messages where organization_id=$1",
+          [alternate],
+        ),
+        null,
+      );
+      assert.equal(await inbox(org, owner, "unread"), undefined);
+      await one(
+        "update whatsapp_accounts set send_enabled=false where organization_id=$1",
+        [org],
+      );
       const wa = harness(settings, { messages: [{ id: "wamid.journey" }] }).wa;
-      const mid = await wa.sendFollowup(org, target, request);
+      const mid = await wa.sendFollowup(org, target, request, {
+        name: "buyer_update",
+        language: "hi",
+        body: "Synthetic",
+      });
       const event = (id, state, body = null) =>
         one("select record_india_whatsapp_event($1,$2,$3,$4,$5,$6)", [
           org,
@@ -257,8 +389,8 @@ test(
         ]),
         "delivered",
       );
-      await event("wamid.reply", "reply", "Saturday at noon");
-      await event("wamid.reply", "reply", "Saturday at noon");
+      await inbound(org, "1001", "2001", "wamid.reply");
+      await inbound(org, "1001", "2001", "wamid.reply");
       assert.equal(
         await value(
           "select count(*)::int from engagement_messages where lead_id=$1 and state='reply'",
@@ -266,7 +398,13 @@ test(
         ),
         1,
       );
-      await event("wamid.stop", "stop");
+      await inbound(org, "1001", "2001", "wamid.stop", "stop");
+      assert.equal((await inbox(org, owner, "stop")).stopped, true);
+      assert.equal(await inbox(alternate, outsider, "stop"), undefined);
+      assert.equal((await inbox(alternate, outsider)).preview, "Private reply");
+      t.diagnostic(
+        "Owner inbox, unmatched replies, per-tenant templates, opt-outs while paused and identity checks passed.",
+      );
       assert.equal(
         await value("select do_not_whatsapp from leads where id=$1", [buyer]),
         true,
