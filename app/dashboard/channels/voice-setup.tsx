@@ -7,7 +7,7 @@ import { voiceRoute } from "@/lib/ai-calling/providers/bolna";
 
 const notices = new Map([
   ["prepared", "Business name confirmed in SalesSetu. No details sent."],
-  ["review", "Account creation needs review. Contact support before retrying."],
+  ["review", "Link not confirmed. Check the existing account below or contact support."],
   ["linked", "Workspace linked. Continue to Vobiz for verification."],
   ["wait", "Wait one minute before opening another secure session."],
   ["checked", "Check the latest verification status below."],
@@ -55,6 +55,14 @@ export default async function VoiceSetup({
   const usage = await voiceMonth(org).catch(() => null);
   const linked = row.phase === "linked";
   const connected = parent && (!linked || row.parent_auth_id === parent.id);
+  const canRecheck =
+    row.phase === "review" &&
+    row.pending_sub_auth_id &&
+    email &&
+    parent &&
+    parent.id === row.parent_auth_id &&
+    row.initiated_by === actor &&
+    row.prepared_by === actor;
   const prepared = row.prepared_by === actor;
   const route = voiceRoute(org);
   const ready = row.pilot_authorized && (await localPilotReady(org));
@@ -151,7 +159,16 @@ export default async function VoiceSetup({
               email +
               " with Vobiz for a dedicated account and KYC reminders.",
           )}
-        {["review", "creating"].includes(row.phase) && (
+        {canRecheck ? (
+          <>
+            <p className="text-sm leading-6 text-amber-200">
+              Vobiz returned an account. Check its ownership and KYC status
+              before linking. This only reads the existing account. It sends
+              no reminders and keeps calling off.
+            </p>
+            {control("recheck", "Check existing Vobiz account")}
+          </>
+        ) : ["review", "creating"].includes(row.phase) && (
           <p>
             Account creation needs confirmation. Contact support if this
             continues. Do not create another account.
@@ -162,7 +179,11 @@ export default async function VoiceSetup({
         <h3 className="font-semibold">
           2. Vobiz KYC ·{" "}
           <span className="capitalize">
-            {linked ? row.kyc_state : "Not started"}
+            {linked
+              ? row.kyc_state
+              : row.phase === "invited"
+                ? "Not started"
+                : "Awaiting account check"}
           </span>
         </h3>
         {!connected ? (

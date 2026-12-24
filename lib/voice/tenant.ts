@@ -7,7 +7,7 @@ export async function setupFor(org: string) {
   const result = await createAdminClient()
     .from("tenant_voice_setup")
     .select(
-      "organization_id,legal_name,entity_type,phase,prepared_by,parent_auth_id,sub_auth_id,kyc_state,calls_blocked,checked_at,agent_ref,caller_id,connection_id,pilot_authorized,owner_enabled,monthly_call_limit,script_style",
+      "organization_id,legal_name,entity_type,phase,prepared_by,initiated_by,pending_sub_auth_id,parent_auth_id,sub_auth_id,kyc_state,calls_blocked,checked_at,agent_ref,caller_id,connection_id,pilot_authorized,owner_enabled,monthly_call_limit,script_style",
     )
     .eq("organization_id", org)
     .eq("enabled", true)
