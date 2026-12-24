@@ -108,8 +108,8 @@ test(prefix + "consistent sales role in the simulator and script preview", () =>
   const ui = read("app/dashboard/channels/simulator/Simulator.tsx");
   const preview = read("app/dashboard/channels/voice-controls.tsx");
   assert.match(ui, /Siya <small>Sales Assistant<\/small>/);
-  assert.match(preview, /सेल्स असिस्टेंट सिया हूँ। यह एक ऑटोमेटेड कॉल है।/);
-  assert.match(preview, /Sales Assistant Siya hoon\. Yeh ek automated call hai\./);
+  assert.match(preview, /सेल्स असिस्टेंट सिया हूँ। आपकी प्रॉपर्टी/);
+  assert.match(preview, /Sales Assistant Siya hoon\. Aapki property/);
 });
 
 test(prefix + "adaptive prompts and private local practice", () => {
@@ -117,8 +117,8 @@ test(prefix + "adaptive prompts and private local practice", () => {
     assert.match(
       question(0, lang, "Kavyarpit Realty", []),
       lang === "hi"
-        ? /Kavyarpit Realty की सेल्स असिस्टेंट सिया हूँ। यह एक ऑटोमेटेड कॉल है।/
-        : /Kavyarpit Realty ki Sales Assistant Siya hoon\. Yeh ek automated call hai\./,
+        ? /Kavyarpit Realty की सेल्स असिस्टेंट सिया हूँ। क्या आपने प्रॉपर्टी/
+        : /Kavyarpit Realty ki Sales Assistant Siya hoon\. Kya aapne property/,
     );
     assert.notEqual(
       question(2, lang, "Kavyarpit Realty", ready),

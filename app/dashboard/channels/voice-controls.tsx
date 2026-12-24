@@ -133,10 +133,10 @@ export function VoiceControls({
           {style === "hinglish"
             ? "Namaste, main " +
               business +
-              " ki Sales Assistant Siya hoon. Yeh ek automated call hai. Aapki property enquiry par baat karne ke liye abhi do minute hain?"
+              " ki Sales Assistant Siya hoon. Aapki property enquiry par baat karne ke liye abhi do minute hain?"
             : "नमस्ते, मैं " +
               business +
-              " की सेल्स असिस्टेंट सिया हूँ। यह एक ऑटोमेटेड कॉल है। आपकी प्रॉपर्टी की पूछताछ के बारे में क्या अभी दो मिनट बात कर सकती हूँ?"}
+              " की सेल्स असिस्टेंट सिया हूँ। आपकी प्रॉपर्टी की पूछताछ के बारे में क्या अभी दो मिनट बात कर सकती हूँ?"}
         </p>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           {(style === "hinglish"
