@@ -112,14 +112,21 @@ test(prefix + "consistent sales role in the simulator and script preview", () =>
   assert.match(preview, /Sales Assistant Siya hoon\. Yeh ek automated call hai\./);
 });
 
+test(prefix + "same opening for a new practice session and its transcript", () => {
+  const org = "Kavyarpit Realty Pvt Ltd";
+  const openings = {
+    hi: "नमस्ते, मैं Kavyarpit Realty Pvt Ltd की सेल्स असिस्टेंट सिया हूँ। क्या आपने प्रॉपर्टी के लिए पूछा था और अभी दो मिनट बात कर सकते हैं?",
+    mix: "Namaste, main Kavyarpit Realty Pvt Ltd ki Sales Assistant Siya hoon. Kya aapne property ki enquiry ki thi aur abhi do minute baat kar sakte hain?",
+  };
+  for (const [lang, expected] of Object.entries(openings)) {
+    assert.equal(question(0, lang, org, []), expected);
+    for (const { answers } of examples)
+      assert.equal(question(0, lang, org, answers), expected);
+  }
+});
+
 test(prefix + "adaptive prompts and private local practice", () => {
   for (const lang of ["hi", "mix"]) {
-    assert.match(
-      question(0, lang, "Kavyarpit Realty", []),
-      lang === "hi"
-        ? /Kavyarpit Realty की सेल्स असिस्टेंट सिया हूँ। यह एक ऑटोमेटेड कॉल है।/
-        : /Kavyarpit Realty ki Sales Assistant Siya hoon\. Yeh ek automated call hai\./,
-    );
     assert.notEqual(
       question(2, lang, "Kavyarpit Realty", ready),
       question(2, lang, "Kavyarpit Realty", examples[3].answers),
