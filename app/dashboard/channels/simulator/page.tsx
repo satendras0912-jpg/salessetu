@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requirePermissionAccess } from "@/lib/auth/access-control";
 import { setupFor } from "@/lib/voice/tenant";
+import { practiceProjects } from "@/lib/voice/project-catalog.server";
 import Simulator from "./Simulator";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,11 @@ export default async function SimulatorPage() {
       >
         ← Calls &amp; WhatsApp
       </Link>
-      <Simulator key={org} orgName={row.legal_name} />
+      <Simulator
+        key={org}
+        orgName={row.legal_name}
+        projects={practiceProjects(org)}
+      />
     </main>
   );
 }

@@ -10,9 +10,25 @@ import {
   question,
   type Language,
 } from "@/lib/voice/simulation";
+import {
+  respond,
+  topics,
+  type Project,
+  type Turn,
+} from "@/lib/voice/project-knowledge";
+import ProjectDesk from "./ProjectDesk";
 import "./simulator.css";
 
-export default function Simulator({ orgName }: { orgName: string }) {
+export default function Simulator({
+  orgName,
+  projects,
+}: {
+  orgName: string;
+  projects: Project[];
+}) {
+  const [history, setHistory] = useState<(Turn & { at: number })[]>([]);
+  const [session, setSession] = useState(0);
+  const [selection, setSelection] = useState<Project[]>([]);
   const [lang, setLang] = useState<Language>("hi");
   const [answers, setAnswers] = useState<string[]>([]);
   const [example, setExample] = useState("");
@@ -36,7 +52,12 @@ export default function Simulator({ orgName }: { orgName: string }) {
     speaking.current = null;
     setSound("");
   }
-  function change(next: string[], name = "") {
+  function change(next: string[], name = "", advance = false) {
+    if (!advance) {
+      setHistory((h) => (name ? [] : h.filter((t) => t.at < next.length)));
+      setSelection([]);
+      setSession((s) => s + 1);
+    }
     silence();
     setAnswers(next);
     setExample(name);
@@ -51,7 +72,7 @@ export default function Simulator({ orgName }: { orgName: string }) {
         title.scrollIntoView({ block: "start" });
     });
   }
-  function listen() {
+  function listen(reply?: string) {
     if (speaking.current) {
       silence();
       return;
@@ -65,9 +86,11 @@ export default function Simulator({ orgName }: { orgName: string }) {
       );
       return;
     }
-    const text = outcome
-      ? copy(outcome.close, "hi")
-      : question(index, "hi", orgName, answers);
+    const text =
+      reply ??
+      (outcome
+        ? copy(outcome.close, "hi")
+        : question(index, "hi", orgName, answers));
     const speech = new SpeechSynthesisUtterance(text);
     speech.voice = voice;
     speech.lang = voice.lang;
@@ -160,7 +183,7 @@ export default function Simulator({ orgName }: { orgName: string }) {
             <b>
               Siya <small>AI assistant</small>
             </b>
-            <button onClick={listen}>
+            <button onClick={() => listen()}>
               {sound === "Playing" ? "■ Stop" : "▷ Listen in Hindi"}
             </button>
           </div>
@@ -174,12 +197,39 @@ export default function Simulator({ orgName }: { orgName: string }) {
           </h2>
           {!outcome ? (
             <>
+              {projects.length > 0 && answers[0] === "confirmed" && (
+                <ProjectDesk
+                  key={session + "-" + index}
+                  catalog={projects}
+                  selection={selection}
+                  onSelection={setSelection}
+                  lang={lang}
+                  preferred={
+                    answers[4]?.endsWith("_bhk")
+                      ? Number(answers[4][0])
+                      : undefined
+                  }
+                  onExit={(key) => change([...answers, key], "", true)}
+                  onTurn={(turn) =>
+                    setHistory((h) => [...h.slice(-19), { ...turn, at: index }])
+                  }
+                  listen={listen}
+                  silence={silence}
+                  playing={sound === "Playing"}
+                />
+              )}
+              {!!projects.length && !index && (
+                <p>
+                  Confirm the enquiry to unlock Siya’s project Q&amp;A and
+                  comparison.
+                </p>
+              )}
               <h3>Choose the buyer’s reply</h3>
               <div className="ss-options">
                 {steps[index].options.map((c) => (
                   <button
                     key={c.key}
-                    onClick={() => change([...answers, c.key])}
+                    onClick={() => change([...answers, c.key], "", true)}
                   >
                     {copy(c.label, lang)}
                   </button>
@@ -190,7 +240,7 @@ export default function Simulator({ orgName }: { orgName: string }) {
                 {exits.map((c) => (
                   <button
                     key={c.key}
-                    onClick={() => change([...answers, c.key])}
+                    onClick={() => change([...answers, c.key], "", true)}
                   >
                     {copy(c.label, lang)}
                   </button>
@@ -277,6 +327,18 @@ export default function Simulator({ orgName }: { orgName: string }) {
                 Edit reply {i + 1}
               </button>
               <b>{copy(r.label, lang)}</b>
+            </div>
+          ))}
+          {history.length > 0 && (
+            <h4>Project questions · Last 20 · Unscored</h4>
+          )}
+          {history.map((t, i) => (
+            <div key={i} className="ss-turn">
+              <small>
+                Q{t.at + 1} · {topics[t.topic][lang === "hi" ? 0 : 1]} ·{" "}
+                {t.projects.map((p) => p.name).join(" / ")}
+              </small>
+              <p>{respond(t, lang)}</p>
             </div>
           ))}
           {outcome && (
