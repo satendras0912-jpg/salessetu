@@ -151,38 +151,45 @@ export function layouts(p: Project, beds?: number) {
   return p.plans.filter(([n]) => beds === undefined || n === beds);
 }
 
-export function respond({ topic, projects, beds }: Turn, lang: Language) {
-  const say = (hi: string, mix: string) => (lang === "hi" ? hi : mix);
+export function respond({ topic, projects, beds }: Turn, lang: Language | "en") {
+  const say = (hi: string, mix: string, en: string) =>
+    lang === "hi" ? hi : lang === "mix" ? mix : en;
   if (!projects.length || topic === "unknown")
     return say(
       "इस सवाल की पुष्टि नहीं है। कृपया प्रोजेक्ट और विषय चुनें या टीम से जाँच कराएँ।",
       "Is sawaal ki pushti nahi hai. Project aur topic select karein ya team se check karayein.",
+      "I can’t verify that. Please select the project and topic.",
     );
   switch (topic) {
     case "price":
       return say(
         "मेरे पास ताज़ा बिल्डर स्टॉक शीट और लिखित कोट नहीं हैं। कौन सा फ्लैट खाली है और उसका कुल खर्च कितना होगा, दोनों की पुष्टि बाकी है।",
         "Fresh builder stock sheet aur written quote chahiye. Unit availability aur all-in cost dono abhi unconfirmed hain.",
+        "I need a current stock sheet and a written quote from the builder. Availability and total cost are unconfirmed.",
       );
     case "payment":
       return say(
         "मौजूदा पेमेंट प्लान की पुष्टि बाकी है। बुकिंग राशि, निर्माण के पड़ाव पर देय किस्तें और अतिरिक्त खर्च लिखित में जाँचें।",
         "Current payment plan verify hona baaki hai. Booking amount, construction milestones aur extra charges written terms mein check karein.",
+        "Check the current payment terms, booking amount, milestones and extra charges in writing.",
       );
     case "returns":
       return say(
         "किराये या मुनाफ़े की गारंटी नहीं दे सकती। क्या हम हाल की वास्तविक डील और कुल खर्च की तुलना करें?",
         "Rent ya profit ki guarantee nahi de sakti. Recent deals aur total cost compare karein?",
+        "I can’t guarantee rent or returns. Shall we compare recent transactions and total costs?",
       );
     case "objection":
       return say(
         "समझ गई। आप किस कुल बजट में रहना चाहेंगे? उसी में कारपेट एरिया और लोकेशन की प्राथमिकता तय कर सकते हैं।",
         "Samajh gayi. Aapka all-in budget kya hai? Uske hisaab se carpet area aur location ki priority tay kar sakte hain.",
+        "What is your total budget?",
       );
     case "visit":
       return say(
         "किस प्रोजेक्ट में कौन सा लेआउट देखना चाहेंगे? कौन सा दिन और समय ठीक रहेगा? अभी कोई बुकिंग नहीं हुई है।",
         "Kis project ka kaunsa layout dekhna chahenge? Kaunsa din aur time theek hai? Abhi koi booking nahi hui hai.",
+        "Which layout, day and time would you prefer? No visit has been booked.",
       );
     case "completion":
       return (
@@ -190,6 +197,7 @@ export function respond({ topic, projects, beds }: Turn, lang: Language) {
         say(
           "। ये UP RERA में घोषित निर्माण पूरा होने की तारीखें हैं। चाबी मिलने की तारीख की अलग पुष्टि ज़रूरी है।",
           ". Ye UP RERA ki declared completion dates hain. Possession ki alag confirmation chahiye.",
+          ". These are declared UP RERA completion dates. Possession needs separate confirmation.",
         )
       );
     case "rera":
@@ -213,6 +221,7 @@ export function respond({ topic, projects, beds }: Turn, lang: Language) {
         say(
           "। सफ़र का समय रास्ते और ट्रैफ़िक पर निर्भर है।",
           ". Travel time route aur traffic par depend karta hai.",
+          ". Travel times depend on route and traffic.",
         )
       );
     case "amenities":
@@ -220,11 +229,13 @@ export function respond({ topic, projects, beds }: Turn, lang: Language) {
         say(
           "प्रोजेक्ट प्लान में ये सुविधाएँ दर्ज हैं। ",
           "Project plan mein ye amenities listed hain. ",
+          "The project plan lists these amenities. ",
         ) +
         projects.map((p) => p.name + " · " + p.features).join(". ") +
         say(
           "। इनके चालू होने की अलग पुष्टि करें।",
           ". Operational status alag se check karein.",
+          ". Check separately whether they are operational.",
         )
       );
     case "compare":
@@ -232,6 +243,7 @@ export function respond({ topic, projects, beds }: Turn, lang: Language) {
         return say(
           "तुलना के लिए दूसरा प्रोजेक्ट चुनें।",
           "Compare karne ke liye second project select karein.",
+          "Please select a second project.",
         );
       // Match carpet with carpet, including when the other area definitions differ.
       return (
@@ -241,6 +253,7 @@ export function respond({ topic, projects, beds }: Turn, lang: Language) {
         say(
           "। पहले कारपेट एरिया और रोज़ का सफ़र मिलाएँ।",
           ". Carpet area aur daily commute compare karein.",
+          ". Compare carpet areas and daily commutes.",
         )
       );
     case "plans":
@@ -253,21 +266,34 @@ export function respond({ topic, projects, beds }: Turn, lang: Language) {
               .filter((area) => area !== null);
             const measure =
               p.areaType === "total"
-                ? say("कुल एरिया", "total area")
-                : say("सेलेबल एरिया", "saleable area");
+                ? say(
+                  "कुल एरिया",
+                  "total area",
+                  "total area",
+                )
+                : say(
+                  "सेलेबल एरिया",
+                  "saleable area",
+                  "saleable area",
+                );
             const extra = sizes.length
               ? ". " +
                 measure +
                 " " +
                 sizes.join(", ") +
-                say(" वर्ग फुट", " sq ft")
+                say(
+                  " वर्ग फुट",
+                  " sq ft",
+                  " sq ft",
+                )
               : "";
             return p.name + " · " + carpet(p) + extra;
           })
           .join(". ") +
         say(
-          "। ये लेआउट हैं। स्टॉक की पुष्टि बाकी है।",
-          ". Ye layouts hain. Stock unconfirmed hai.",
+          "।",
+          ".",
+          ".",
         )
       );
   }
@@ -277,18 +303,27 @@ export function respond({ topic, projects, beds }: Turn, lang: Language) {
       return say(
         "माँगे गए BHK की जानकारी नहीं है",
         "Requested BHK ka verified layout nahi hai",
+        "No verified layout for the requested BHK",
       );
     return [...new Set(rows.map(([n]) => n))]
       .map(
         (n) =>
           n +
           " BHK " +
-          say("कारपेट ", "carpet ") +
+          say(
+            "कारपेट ",
+            "carpet ",
+            "carpet ",
+          ) +
           rows
             .filter(([b]) => b === n)
             .map(([, c]) => c)
             .join(", ") +
-          say(" वर्ग फुट", " sq ft"),
+          say(
+            " वर्ग फुट",
+            " sq ft",
+            " sq ft",
+          ),
       )
       .join(". ");
   }

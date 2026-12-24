@@ -35,6 +35,7 @@ const catalog = practiceProjects("89bbcdc7-b930-41d4-b4e8-790f425f8e9c");
 const kb = load("lib/voice/project-knowledge.ts");
 const { start, converse, shortlist } = load("lib/voice/conversation.ts", {
   "./project-knowledge": kb,
+  "./adaptive": load("lib/voice/adaptive.ts"),
 });
 const cases = [
   [
@@ -115,15 +116,16 @@ const cases = [
     ["Haan self use Wave City 3 BHK", "Actually 4 BHK"],
     "Clarify budget",
     { beds: 4, area: "Wave City" },
-    /Calisto.*Divine/,
-    /Imperia/,
+    /बजट|budget/,
+    /Calisto|Divine|Imperia/,
   ],
   [
     "No verified 2 BHK",
     ["हाँ, वेव सिटी २ बीएचके"],
     "Clarify purpose",
     { beds: 2 },
-    /सत्यापित लेआउट नहीं|verified layout nahi/,
+    /निवेश|investment/,
+    /Calisto|Divine|Imperia|लेआउट|layout/,
   ],
   [
     "Skip budget",
@@ -136,7 +138,8 @@ const cases = [
     ["Haan 2 cr investment 4 BHK Siddharth Vihar 3 months self funded"],
     "Discuss next step",
     { finance: "Self-funded", budget: "₹2 Cr", beds: 4, timeline: "3 mo" },
-    /Atlantis.*Nakshatra/,
+    /विज़िट|visit/,
+    /Atlantis|Nakshatra/,
   ],
   [
     "No rush",
@@ -149,6 +152,7 @@ const cases = [
     ["Yes", "Bahut mehnga hai"],
     "Clarify budget",
     { concern: "Price" },
+    /बजट|budget/,
     /पार्किंग|parking/,
   ],
   [
@@ -171,8 +175,8 @@ const cases = [
     ["Yes self use 3 BHK", "Wave City door hai", "Noida sector 62"],
     "Clarify area",
     { commute: "Noida" },
-    /Atlantis.*Nakshatra/,
-    /Calisto/,
+    /इलाके|लोकेशन|location/i,
+    /Calisto|Atlantis|Nakshatra/,
   ],
   [
     "Consult family",
@@ -236,7 +240,8 @@ const cases = [
     ["हाँ, कितना डिस्काउंट या छूट मिलेगी?"],
     "Verify price and stock",
     {},
-    /लिखित|written/,
+    /छूट|discount/i,
+    /स्टॉक|stock/,
   ],
   [
     "Payment milestones",
@@ -321,21 +326,24 @@ const cases = [
     ["Yes site visit chahiye"],
     "Visit interest",
     {},
-    /बुकिंग नहीं|booking nahi/,
+    /दिन|din|कब|kab/i,
+    /बुकिंग|booking/,
   ],
   [
     "Visit day and time",
     ["जी", "रविवार 11 बजे साइट विज़िट"],
     "Visit interest only",
     { when: "रविवार 11 बजे" },
-    /बुकिंग नहीं|booking nahi/,
+    /पसंद|preference/i,
+    /बुकिंग|booking/,
   ],
   [
     "Visit over multiple turns",
     ["Haan Calisto", "site visit", "Sunday", "4 pm"],
     "Visit interest only",
     { when: "sunday 4 pm" },
-    /बुकिंग नहीं|booking nahi/,
+    /पसंद|preference/i,
+    /बुकिंग|booking/,
   ],
   ["Cancel a visit", ["Yes site visit", "cancel visit"], "Visit declined"],
   [
@@ -488,8 +496,8 @@ const cases = [
     ["हाँ, वेव सिटी में 3 BHK", "वेव सिटी नहीं, सिद्धार्थ विहार चाहिए"],
     "Clarify purpose",
     { area: "Siddharth Vihar", excluded: "Wave City" },
-    /Atlantis.*Nakshatra/i,
-    /Calisto|Divine|Imperia/i,
+    /निवेश|investment/i,
+    /Atlantis|Nakshatra|Calisto|Divine|Imperia/i,
   ],
   [
     "Audit 24 • 19 pm पर पुष्टि",
@@ -503,7 +511,8 @@ const cases = [
     ["Haan Calisto", "site visit Sunday 4 pm"],
     "Visit interest only",
     { when: "sunday 4 pm" },
-    /बुकिंग नहीं|booking nahi/i,
+    /पसंद|preference/i,
+    /बुकिंग|booking/i,
   ],
   [
     "Audit 26 • Calisto की कीमत",
@@ -950,8 +959,8 @@ const cases = [
     ["Yes Siddharth Vihar 4 BHK", "Siddharth Vihar nahi Wave City"],
     "Clarify purpose",
     { area: "Wave City", beds: 4 },
-    /Calisto.*Divine/i,
-    /Atlantis/i,
+    /निवेश|investment/i,
+    /Calisto|Divine|Imperia|Atlantis/i,
   ],
   [
     "Preserve work and area",
@@ -1031,28 +1040,32 @@ const cases = [
     ["Yes 3 BHK", "site visit Monday 12 pm"],
     "Visit interest only",
     { when: "monday 12 pm" },
-    /बुकिंग नहीं|booking nahi/i,
+    /पसंद|preference/i,
+    /बुकिंग|booking/i,
   ],
   [
     "Morning",
     ["Yes 3 BHK", "site visit Monday 9:30 am"],
     "Visit interest only",
     { when: "monday 9:30 am" },
-    /बुकिंग नहीं|booking nahi/i,
+    /पसंद|preference/i,
+    /बुकिंग|booking/i,
   ],
   [
     "24 hour",
     ["Yes 3 BHK", "site visit Monday 19:15"],
     "Visit interest only",
     { when: "monday 19:15" },
-    /बुकिंग नहीं|booking nahi/i,
+    /पसंद|preference/i,
+    /बुकिंग|booking/i,
   ],
   [
     "Evening",
     ["Yes 3 BHK", "site visit Monday 6 pm"],
     "Visit interest only",
     { when: "monday 6 pm" },
-    /बुकिंग नहीं|booking nahi/i,
+    /पसंद|preference/i,
+    /बुकिंग|booking/i,
   ],
   [
     "Repair invalid hour",
@@ -1190,6 +1203,10 @@ for (const [name, lines, expected, profile = {}, include, exclude] of cases) {
       for (const [key, value] of Object.entries(profile))
         assert.equal(state.profile[key], value, key);
       if (include) assert.match(turn.reply, include);
+      if (expected === "Visit interest only") {
+        assert.ok(turn.reply.includes(state.profile.when));
+        assert.doesNotMatch(turn.reply, /पक्की|confirm|booked|टीम|team/i);
+      }
       if (exclude) assert.doesNotMatch(turn.reply, exclude);
       if (/^Audit 2[78] /.test(name))
         assert.equal(turn.buyer, "[Private details omitted]");
@@ -1225,3 +1242,20 @@ for (const [name, lines, expected, profile = {}, include, exclude] of cases) {
     }
   });
 }
+
+test("Kavyarpit • all 180 scripts preserve routing and buyer data in Auto", () => {
+  for (const [name, lines] of cases) {
+    let fixed = start;
+    let adaptive = start;
+    for (const line of lines) {
+      fixed = converse(fixed, line, "hi", catalog).state;
+      const turn = converse(adaptive, line, "auto", catalog);
+      adaptive = turn.state;
+      assert.equal(adaptive.closed, fixed.closed, name);
+      assert.equal(adaptive.confirmed, fixed.confirmed, name);
+      assert.deepEqual(adaptive.profile, fixed.profile, name);
+      assert.deepEqual(adaptive.selected, fixed.selected, name);
+      assert.doesNotMatch(turn.reply, /undefined|NaN|123456/);
+    }
+  }
+});
