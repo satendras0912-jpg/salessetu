@@ -181,7 +181,7 @@ export default function Simulator({
           <div className="ss-speaker">
             <strong aria-hidden>S</strong>
             <b>
-              Siya <small>AI assistant</small>
+              Siya <small>Sales Assistant</small>
             </b>
             <button onClick={() => listen()}>
               {sound === "Playing" ? "■ Stop" : "▷ Listen in Hindi"}

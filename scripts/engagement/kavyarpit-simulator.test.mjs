@@ -104,11 +104,21 @@ test(
     for (const threshold of [44, 45, 74, 75]) assert.ok(seen.has(threshold));
   },
 );
+test(prefix + "consistent sales role in the simulator and script preview", () => {
+  const ui = read("app/dashboard/channels/simulator/Simulator.tsx");
+  const preview = read("app/dashboard/channels/voice-controls.tsx");
+  assert.match(ui, /Siya <small>Sales Assistant<\/small>/);
+  assert.match(preview, /सेल्स असिस्टेंट सिया हूँ। यह एक ऑटोमेटेड कॉल है।/);
+  assert.match(preview, /Sales Assistant Siya hoon\. Yeh ek automated call hai\./);
+});
+
 test(prefix + "adaptive prompts and private local practice", () => {
   for (const lang of ["hi", "mix"]) {
     assert.match(
       question(0, lang, "Kavyarpit Realty", []),
-      /Kavyarpit Realty.*AI/,
+      lang === "hi"
+        ? /Kavyarpit Realty की सेल्स असिस्टेंट सिया हूँ। यह एक ऑटोमेटेड कॉल है।/
+        : /Kavyarpit Realty ki Sales Assistant Siya hoon\. Yeh ek automated call hai\./,
     );
     assert.notEqual(
       question(2, lang, "Kavyarpit Realty", ready),
