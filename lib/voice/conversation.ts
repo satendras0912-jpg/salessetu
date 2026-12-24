@@ -78,89 +78,208 @@ const normalize = (s: string) =>
     .replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - 2406))
     .replace(/\s+/g, " ")
     .trim();
+// Interpret number words only beside a money unit or a bedroom count.
+const numberWords = new Map<string, number>(
+  (
+    "एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस " +
+    "इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस " +
+    "इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ " +
+    "इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्नासी अस्सी " +
+    "इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे सौ"
+  )
+    .normalize("NFC")
+    .split(" ")
+    .map((word, i) => [word, i + 1]),
+);
+for (const [word, value] of Object.entries({
+  पांच: 5,
+  छः: 6,
+  पन्द्रह: 15,
+  पैंतिस: 35,
+  पचहतर: 75,
+  डेढ़: 1.5,
+  डेढ: 1.5,
+  ढाई: 2.5,
+  सवा: 1.25,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  ten: 10,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+  ek: 1,
+  do: 2,
+  teen: 3,
+  chaar: 4,
+  char: 4,
+  dedh: 1.5,
+  derh: 1.5,
+  dhai: 2.5,
+  sawa: 1.25,
+  bees: 20,
+  pachis: 25,
+  pachchees: 25,
+  pachas: 50,
+  pachaas: 50,
+  pachhattar: 75,
+  assi: 80,
+  nabbe: 90,
+}))
+  numberWords.set(word.normalize("NFC"), value);
+function numbers(s: string) {
+  return s.replace(/[\p{L}\p{M}]+/gu, (word) =>
+    String(numberWords.get(word) ?? word),
+  );
+}
 const units = "crores?|cr|karod|करोड़|करोड|lakhs?|lacs?|लाख";
 function budget(q: string) {
   if (
-    /(?:emi|salary|किस्त|down ?payment|booking amount|income|rent|किराया|कमाई|आय|वेतन|लोन राशि|loan amount)/.test(
+    /(?:\bemi\b|salary|किस्त|down ?payment|booking amount|income|\brent\b|किराया|कमाई|वेतन|लोन राशि|loan amount)/.test(
       q,
     )
   )
     return;
-  const s = q
-    .replace(/डेढ़|डेढ|dedh|derh/g, "1.5")
-    .replace(/ढाई|dhai/g, "2.5")
-    .replace(/सवा|sawa/g, "1.25")
-    .replace(/(?:एक|\bek\b|\bone\b)(?=\s*(?:करो|cr|karod))/g, "1")
-    .replace(/(?:दो|\bdo\b|\btwo\b)(?=\s*(?:करो|cr|karod))/g, "2");
+  const s = numbers(q);
+  const value = String.raw`(\d+(?:\.\d+)?)\s*`;
+  const unit = "(" + units + ")(?![\\p{L}\\p{M}])";
+  const crore = (u: string) => /^(?:cr|karod|करो)/.test(u);
+  const money = (n: number, u: string) =>
+    "₹" + n + (crore(u) ? " Cr" : " lakh");
   const range = s.match(
     new RegExp(
-      "(\\d+(?:\\.\\d+)?)\\s*(" +
-        units +
-        ")?\\s*(?:to|से|se|[-–])\\s*(\\d+(?:\\.\\d+)?)\\s*(" +
-        units +
-        ")",
+      value + "(?:" + unit + ")?\\s*(?:to|से|se|[-–])\\s*" + value + unit,
+      "u",
     ),
   );
-  const money = (n: string, u: string) =>
-    "₹" + Number(n) + (/^(?:cr|karod|करो)/.test(u) ? " Cr" : " lakh");
-  if (range)
-    return (
-      money(range[1], range[2] || range[4]) + " – " + money(range[3], range[4])
-    );
-  const values = [
-    ...s.matchAll(new RegExp("(\\d+(?:\\.\\d+)?)\\s*(" + units + ")", "g")),
-  ];
-  if (!values.length) return;
+  if (range) {
+    const [, low, first, high, second] = range;
+    const from = first || second;
+    if (
+      +low <= 0 ||
+      +low * (crore(from) ? 100 : 1) > +high * (crore(second) ? 100 : 1)
+    )
+      return;
+    return money(+low, from) + " – " + money(+high, second);
+  }
+  // Do not silently keep just the crore portion of a partly understood amount.
   if (
-    values.length > 1 &&
-    !/नहीं|nahi|instead|actually|अब|ab |revised/.test(s) &&
-    !/(?:cr|crore|करोड़)\s*\d+\s*(?:lakh|लाख)/.test(s)
+    /(?:करोड़|करोड|\bcrore|\bcr)\s+(?:और |and )?[\p{L}\p{M}]+\s*(?:लाख|lakh|lac)/u.test(
+      s,
+    )
   )
     return;
-  const last = values[values.length - 1];
+  const amounts = [...s.matchAll(new RegExp(value + unit, "gu"))];
+  if (!amounts.length) return;
+  if (amounts.length === 2) {
+    const [a, b] = amounts;
+    const join = s.slice((a.index ?? 0) + a[0].length, b.index);
+    if (crore(a[2]) && !crore(b[2]) && /^\s*(?:और|and)?\s*$/.test(join)) {
+      if (!Number.isInteger(+a[1]) || +b[1] >= 100) return;
+      return money((+a[1] * 100 + +b[1]) / 100, "cr");
+    }
+  }
   if (
-    values.length === 2 &&
-    !/नहीं|nahi|instead|actually|अब|ab |revised/.test(s) &&
-    /Cr/.test(money(values[0][1], values[0][2])) &&
-    /lakh/.test(money(last[1], last[2])) &&
-    Number(last[1]) < 100
+    amounts.length > 1 &&
+    !/नहीं|nahi|instead|actually|अब|ab |revised/.test(s)
   )
-    return money(
-      String((Number(values[0][1]) * 100 + Number(last[1])) / 100),
-      "cr",
-    );
-  return money(last[1], last[2]);
+    return;
+  const chosen = amounts.filter((m) => !rejected(s, m));
+  if (!chosen.length) return;
+  const last = chosen[chosen.length - 1];
+  if (+last[1] > 0) return money(+last[1], last[2]);
 }
-const areas: [RegExp, string][] = [
+
+// Negation belongs to the adjacent choice, not to the entire buyer message.
+function rejected(q: string, m: RegExpMatchArray) {
+  const i = m.index ?? 0;
+  const before = q.slice(0, i);
+  const after = q.slice(i + m[0].length);
+  return (
+    /(?:\bnot(?: for)?|\bavoid|\binstead of|\bno)\s+$/u.test(before) ||
+    /^\s*(?:(?:के लिए|के लिये|मुझे|बिल्कुल|पसंद|बिलकुल)\s*)?(?:नहीं|नही|ना चाहिए|nahi\b|nahin\b|nhi\b|pasand nahi|की जगह)/u.test(
+      after,
+    )
+  );
+}
+const areaNames: [RegExp, string][] = [
+  [/\bgreater noida west\b|ग्रेटर नोएडा वेस्ट/, "Greater Noida West"],
   [/\bwave(?: city)?\b|वेव(?: सिटी)?/, "Wave City"],
-  [/sidd?harth? vihar|सिद्धार्थ विहार/, "Siddharth Vihar"],
-  [/greater noida west|ग्रेटर नोएडा वेस्ट/, "Greater Noida West"],
-  [/noida|नोएडा/, "Noida"],
-  [/delhi|दिल्ली/, "Delhi"],
-  [/gurugram|gurgaon|गुरुग्राम/, "Gurugram"],
+  [/\bsidd?harth? vihar\b|सिद्धार्थ विहार/, "Siddharth Vihar"],
+  [/\bnoida\b|नोएडा/, "Noida"],
+  [/\bdelhi\b|दिल्ली/, "Delhi"],
+  [/\bgurugram\b|\bgurgaon\b|गुरुग्राम/, "Gurugram"],
 ];
+const areaPattern = new RegExp(
+  areaNames.map(([r]) => r.source).join("|"),
+  "gu",
+);
+function locations(q: string, p: Profile, commuting: boolean) {
+  const matches = [...q.matchAll(areaPattern)].map((m) => ({
+    area: areaNames.find(([r]) => r.test(m[0]))![1],
+    avoid:
+      rejected(q, m) ||
+      /^\s*(?:बहुत |बहुत ही |बहुत ज्यादा |bahut |too |is |काफी )?(?:door\b|duur\b|दूर|far\b)/.test(
+        q.slice((m.index ?? 0) + m[0].length),
+      ),
+  }));
+  if (!matches.length || /compare|\bvs\b|तुलना/.test(q)) return;
+  if (commuting || /office|ऑफिस|काम पर|commute/.test(q)) {
+    p.commute = matches[matches.length - 1].area;
+    return;
+  }
+  const positive = matches.filter((m) => !m.avoid);
+  for (const m of matches)
+    if (m.avoid) {
+      p.excluded = m.area;
+      if (p.area === m.area) delete p.area;
+    }
+  if (positive.length === 1 && !/location|address|कहाँ|kahan/.test(q)) {
+    p.area = positive[0].area;
+    if (p.excluded === p.area) delete p.excluded;
+  }
+}
 function capture(q: string, session: Session) {
   const p = { ...session.profile };
   const value = budget(q);
   if (
     value &&
-    (!/price|rate|कीमत|discount|offer|quote|दाम/.test(q) ||
+    (!/price|\brate\b|कीमत|discount|offer|quote|दाम/.test(q) ||
       /budget|बजट/.test(q))
   )
     p.budget = value;
-  const bhk = [
-    ...q.matchAll(/([1-9])\s*(?:b\s*h\s*k|bedrooms?|बी\s*एच\s*के|बेडरूम)/g),
+  const numeric = numbers(q);
+  if (!/compar|\bvs\b|तुलना/.test(q)) {
+    const bhk = [
+      ...numeric.matchAll(
+        /(?<!\d)([1-9])\s*(?:b\s*h\s*k|bedrooms?|बी\s*एच\s*के|बेडरूम)/g,
+      ),
+    ];
+    const accepted = bhk.filter((m) => !rejected(numeric, m));
+    if (accepted.length === 1) p.beds = +accepted[0][1];
+    else if (bhk.some((m) => +m[1] === p.beds)) delete p.beds;
+    else if (session.prompt === "beds" && /^[1-9]$/.test(numeric))
+      p.beds = +numeric;
+  }
+  const goals = [
+    ...q.matchAll(
+      /(?:self|family)$|self[- ]?use|खुद(?: रहने)?|रहने|(?:khud )?(?:rehne|rahne)(?: ke liye)?|own use|family ke liye|invest(?:ment)?|निवेश/g,
+    ),
   ];
-  if (bhk.length && !/compare|vs\b|तुलना/.test(q))
-    p.beds = Number(bhk[bhk.length - 1][1]);
-  else if (session.prompt === "beds" && /^[1-9]$/.test(q)) p.beds = Number(q);
-  if (
-    /(?:self|family)$|self[- ]?use|खुद|रहने|rehne|rahne|own use|family ke liye|निवेश नहीं|investment nahi/.test(
-      q,
-    )
-  )
-    p.purpose = "Self-use";
-  else if (/invest|निवेश/.test(q)) p.purpose = "Investment";
+  for (const goal of goals) {
+    const kind = /invest|निवेश/.test(goal[0]) ? "Investment" : "Self-use";
+    if (rejected(q, goal)) {
+      if (p.purpose === kind) delete p.purpose;
+    } else p.purpose = kind;
+  }
+
   if (
     /own money|cash$|अपने पैसे|self[- ]?fund|own fund|cash purchase|बिना लोन|लोन नहीं|loan nahi|अपने फंड/.test(
       q,
@@ -185,25 +304,7 @@ function capture(q: string, session: Session) {
   )
     p.timeline = "Exploring";
   else if (/immediate|तुरंत|turant|asap/.test(q)) p.timeline = "Now";
-  const matches = areas.filter(([pattern]) => pattern.test(q));
-  if (
-    matches.length === 1 &&
-    !/compare|vs\b|तुलना|office|ऑफिस|काम पर|commute/.test(q) &&
-    session.prompt !== "commute"
-  ) {
-    const area = matches[0][1];
-    if (/door|दूर|\bfar\b|pasand nahi|पसंद नहीं|avoid|नहीं चाहिए/.test(q)) {
-      p.excluded = area;
-      if (p.area === area) delete p.area;
-    } else if (!/location|address|कहाँ|kahan/.test(q)) {
-      p.area = area;
-      if (p.excluded === area) delete p.excluded;
-    }
-  }
-  if (session.prompt === "commute" || /office|ऑफिस/.test(q)) {
-    const work = matches[matches.length - 1]?.[1];
-    if (work) p.commute = work;
-  }
+  locations(q, p, session.prompt === "commute");
   const skip =
     /पता नहीं|not sure|decide nahi|बाद में बता|share nahi|skip|तय नहीं|undecided|बताना नहीं/.test(
       q,
@@ -240,6 +341,67 @@ const timing =
 const yes =
   /^(?:haan+|ha+n?|ji|jee|yes|ok(?:ay)?|sure|bilkul|bolo|boliye|हाँ|हां|जी|बोलिए|बिल्कुल|ठीक है)(?=$|[ ,.!।])/;
 
+// Resolve explicit refusals before looking for mentions of an action.
+const contactBan =
+  /(?:take|strike|drop) (?:me|my (?:number|name|details)) (?:off|from) (?:your |the |this )?(?:(?:sales|mailing|calling|contact|marketing|distribution) )?list|(?:calling|contact|mailing|marketing) list.{0,25}(?:remove|delete)|(?:नंबर|नम्बर|नाम).{0,30}(?:हटा|निकाल|मिटा|डिलीट)|(?:कॉल|फोन|फ़ोन|संपर्क|सम्पर्क|मैसेज|संदेश|मेसेज|व्हाट्सऐप)(?:\s+(?:बिल्कुल|बिलकुल|भी|मुझे|दोबारा|फिर|कीजिएगा|करना|करें|कभी|से|पर|अब|आप|कीजिए)){0,6}\s+(?:नहीं|मत|ना(?:\s|$)|न\s|बंद)|(?:दोबारा|फिर कभी|आगे से).{0,30}(?:ना|मत|न\s).{0,10}(?:कॉल|फोन|फ़ोन|संपर्क)|(?:never|no more|do not|dont|no)\s+(?:ever |again )?(?:calls?|calling|phone|contact|messages?|text|reach out|whatsapp)\b|(?:call|phone|message|contact|whatsapp)\s+(?:mujhe |dobara |bilkul )?(?:mat\b|mt\b|na\b|nahi|nhi)|\bdnd\b|unsubscribe|remove (?:me|my)|नंबर हटा|परेशान मत|संपर्क बंद|do not disturb/;
+const visitWords = /\b(?:visits?|tour|appointment)\b|विज़?िट|साइट देख/;
+const actionWords =
+  /\b(?:call ?back|brochures?|details?|advisor|agent|manager|executive|whatsapp|appointment|visits?|tour)\b|कॉलबैक|कॉल बैक|सलाहकार|मैनेजर|मैसेज|विज़?िट|ब्रोशर|जानकारी भेज|साइट देख/;
+function refusal(q: string, pendingVisit: boolean) {
+  if (
+    /(?:do not|dont|never|no longer) (?:want|wish|need) (?:to be )?(?:any )?(?:more )?(?:calls?\b(?! back)|contact|messages?|texts?|to hear from|phone calls?)|(?:please )?leave me alone|delete my (?:number|contact)|(?:संपर्क|कॉल|फोन|फ़ोन) (?:बिलकुल )?(?:ना|न) (?:कीजिये|कीजिए|कर)/.test(
+      q,
+    )
+  )
+    return "Do not contact";
+  if (
+    contactBan.test(q) ||
+    /\bstop\b(?! (?:here|for now|this conversation))|^stop$/.test(q)
+  )
+    return "Do not contact";
+  if (
+    /(?:^|[ ,])(?:बस करो|बस कीजिए|रुको|रुक जाइए|रुकिए|बात बंद करो|बात खत्म करो|कॉल काट दो|फोन काट दो|बस|stop here|stop for now|stop this conversation)[।!., ]*$/.test(
+      q,
+    )
+  )
+    return "Ended";
+  for (const clause of q.split(/[,।;!?]|\bbut\b|लेकिन|परंतु/)) {
+    if (!actionWords.test(clause) && !pendingVisit) continue;
+    const choice = clause.replace(
+      /no hurry|जल्दी नहीं|jaldi nahi|not sure|पता नहीं/g,
+      "",
+    );
+    if (
+      /(?:\bno\b|\bnot\b|\bdont\b|\bnever\b|\bdecline\b|\bcancel\b|\bnot required\b|\bnahi[n]?\b|\bnhi\b|\bmat\b|नहीं|मत |ना कर|न कर|रद्द|मना)/.test(
+        choice,
+      )
+    ) {
+      return visitWords.test(clause) ||
+        (pendingVisit && !actionWords.test(clause))
+        ? "Visit declined"
+        : "Declined";
+    }
+  }
+  if (stop.test(q)) return "Do not contact";
+}
+function visitClock(q: string) {
+  const m =
+    q.match(
+      /(?:^|[\s,])([+-]?\d+)(?::(\d+))?\s*(am|pm|बजे|baje)(?![\p{L}\p{M}\d])/u,
+    ) ?? q.match(/(?:^|[\s,])([+-]?\d+):(\d+)(?![:\d])/);
+  if (!m) return;
+  const [, hh, mm, period] = m;
+  const twelve = period === "am" || period === "pm";
+  if (
+    !/^\d{1,2}$/.test(hh) ||
+    +hh > (twelve ? 12 : 23) ||
+    (twelve && +hh === 0) ||
+    (mm != null && !/^[0-5]\d$/.test(mm))
+  )
+    return null;
+  return m[0].trim();
+}
+
 export function converse(
   prev: Session,
   input: string,
@@ -259,11 +421,35 @@ export function converse(
     return { state, buyer, reply };
   };
   const close = (reason: string, reply: string) => {
+    if (reason !== "Visit interest only") {
+      delete state.visitTime;
+      delete state.visitDay;
+      delete state.profile.when;
+    }
     state.closed = reason;
     return finish(reply, reason);
   };
   const result = resolve(catalog, prev.selected, q, prev.profile.beds);
-  if (stop.test(q) || ("exit" in result && result.exit === "do_not_call"))
+  const declined = refusal(q, prev.prompt === "visit");
+  if (
+    declined === "Visit declined" ||
+    declined === "Declined" ||
+    declined === "Ended"
+  ) {
+    return close(
+      declined,
+      declined === "Ended"
+        ? say("जी, अभी यहीं रुकती हूँ।", "Ji, abhi yahin rukti hoon.")
+        : say(
+            "ठीक है, कोई कार्रवाई नहीं होगी।",
+            "Theek hai, koi action nahi hoga.",
+          ),
+    );
+  }
+  if (
+    declined === "Do not contact" ||
+    ("exit" in result && result.exit === "do_not_call")
+  )
     return close(
       "Do not contact",
       say(
@@ -296,7 +482,7 @@ export function converse(
       ),
     );
   if (
-    /enquiry nahi|नहीं पूछा|याद नहीं|मैंने कोई पूछताछ नहीं|yaad nahi|didnt enquire|never enquired|पूछताछ नहीं|नहीं की थी/.test(
+    /(?:enquiry|inquiry|पूछताछ) नहीं|enquiry nahi|नहीं पूछा|याद नहीं|मैंने कोई पूछताछ नहीं|yaad nahi|didnt enquire|never enquired|पूछताछ नहीं|नहीं की थी/.test(
       q,
     )
   )
@@ -308,7 +494,7 @@ export function converse(
       ),
     );
   const callback =
-    /call ?back|call later|बाद में (?:फोन|कॉल)|baad (?:me|mein) call|कल (?:फोन|कॉल)|kal call/.test(
+    /call ?back|कॉलबैक|कॉल बैक|call later|बाद में (?:फोन|कॉल)|baad (?:me|mein) call|कल (?:फोन|कॉल)|kal call/.test(
       q,
     );
   if (
@@ -405,20 +591,6 @@ export function converse(
       ),
     );
   if (
-    /(?:advisor|manager|executive|सलाहकार|मैनेजर|visit|विज़िट|whatsapp|मैसेज|brochure|ब्रोशर).{0,20}(?:nahi|nhi|नहीं)|no (?:advisor|brochure|messages|visit)|cancel visit|विज़िट रद्द/.test(
-      q,
-    )
-  )
-    return close(
-      prev.prompt === "visit" || /visit|विज़िट/.test(q)
-        ? "Visit declined"
-        : "Declined",
-      say(
-        "ठीक है, कोई कार्रवाई नहीं होगी।",
-        "Theek hai, koi action nahi hoga.",
-      ),
-    );
-  if (
     /human|manager se|executive se|advisor se|sales (?:executive|advisor)|agent se|insaan|इंसान|मैनेजर से|एग्जीक्यूटिव|सलाहकार से|टीम से बात|talk to (?:an? )?(?:agent|manager|advisor)/.test(
       q,
     ) ||
@@ -459,22 +631,17 @@ export function converse(
     /\b(?:ska|sg)[ -]+[\p{L}\p{M}]+/u.test(q) && !result.projects.length;
   if (unrelated) state.selected = [];
   if (result.projects.length) state.selected = result.projects;
+  if (p.beds !== prev.profile.beds)
+    state.selected = state.selected.filter(
+      (x) =>
+        layouts(x, p.beds).length > 0 || x.aliases.some((a) => q.includes(a)),
+    );
   if (p.excluded)
     state.selected = state.selected.filter((x) => x.area !== p.excluded);
   if (p.area !== prev.profile.area && p.area)
     state.selected = state.selected.filter((x) => x.area === p.area);
   const answer = (topic: Turn["topic"]) =>
     respond({ topic, projects: state.selected, beds: p.beds }, lang);
-  if (
-    /(?:visit|विजिट|विज़िट|साइट देख).{0,12}(?:नहीं|nahi|cancel)|not now/.test(q)
-  )
-    return close(
-      "Visit declined",
-      say(
-        "ठीक है, कोई विज़िट तय नहीं है।",
-        "Theek hai, koi visit schedule nahi hai.",
-      ),
-    );
   if (
     result.topic === "visit" ||
     /site (?:par|pe)|साइट पर|site visit|साइट विज़िट/.test(q) ||
@@ -484,11 +651,23 @@ export function converse(
     const day = q.match(
       /sunday|monday|tuesday|wednesday|thursday|friday|saturday|रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|tomorrow|कल|\bkal\b|weekend|वीकेंड/,
     );
-    const hour = q.match(
-      /(?:^|\s)((?:[01]?\d|2[0-3])(?::[0-5]\d)?\s*(?:am|pm|बजे|baje))/,
-    );
+    const hour = visitClock(q);
     const date = day?.[0] ?? prev.visitDay;
-    const time = hour?.[1] ?? prev.visitTime;
+    if (hour === null) {
+      state.visitDay = date;
+      delete state.visitTime;
+      delete p.when;
+      if (date) p.when = date;
+      return finish(
+        say(
+          "समय स्पष्ट नहीं है। कृपया 7 pm या 19:00 जैसे सही समय की पुष्टि करें।",
+          "Time clear nahi hai. 7 pm ya 19:00 jaise valid time ki pushti karein.",
+        ),
+        "Clarify visit time",
+        "visit",
+      );
+    }
+    const time = hour ?? prev.visitTime;
     state.visitDay = date;
     state.visitTime = time;
     if (date || time) p.when = [date, time].filter(Boolean).join(" ");
@@ -637,7 +816,7 @@ export function converse(
       "Verify returns",
     );
   if (
-    /price|daam|keemat|kimat|discount|डिस्काउंट|\brate\b|cost|stock|availab|inventory|offer|कीमत|दाम|रेट|खाली|उपलब्ध|छूट|kitne ka|कितने का/.test(
+    /price|daam|keemat|kimat|discount|डिस्काउंट|\brate\b|cost|stock|availab|inventory|offer|कीमत|दाम|(?<![\p{L}\p{M}])रेट(?![\p{L}\p{M}])|खाली|उपलब्ध|छूट|kitne ka|कितने का/u.test(
       q,
     )
   )

@@ -11,6 +11,7 @@ import { question, type Language } from "@/lib/voice/simulation";
 import type { Project } from "@/lib/voice/project-knowledge";
 import {
   HindiPractice,
+  checkHindi,
   spokenUnits,
   type VoiceState,
 } from "@/lib/voice/hindi-practice";
@@ -61,6 +62,7 @@ export default function Conversation({
   const [caseId, setCase] = useState("");
   const chat = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [capability, setCapability] = useState("");
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const voice = useRef<HindiPractice | null>(null);
   useEffect(() => {
@@ -287,6 +289,21 @@ export default function Conversation({
                         : "सिया को सुनें"}
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    disabled={
+                      busy ||
+                      voiceState === "speaking" ||
+                      capability === "जाँच जारी है…"
+                    }
+                    onClick={async () => {
+                      setCapability("जाँच जारी है…");
+                      setCapability(await checkHindi(window));
+                    }}
+                  >
+                    बिना माइक खोले हिन्दी सुविधा जाँचें
+                  </button>
+                  <p aria-live="polite">{capability}</p>
                   <p>
                     {draft.trim()
                       ? "माइक के लिए पहले लिखा हुआ जवाब पूरा करें या मिटाएँ।"

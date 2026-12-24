@@ -39,12 +39,6 @@ const locale = "hi-IN";
 
 // Normalize only common spoken property units. Keep the buyer's transcript intact.
 export function spokenUnits(text: string) {
-  if (
-    /^(?:बस|बस करो|रुको|रुक जाइए|रुकिए|कॉल काट दो|बात बंद करो|बात खत्म करो|फोन काट दो)[।!. ]*$/u.test(
-      text.trim(),
-    )
-  )
-    return "दोबारा संपर्क मत करें";
   return text.replace(
     /(दो|तीन|चार|पाँच|पांच|[2-5२-५])\s*(?:बी\s*एच\s*के|बीएचके|bhk|बेडरूम)/gi,
     (_, word: string) =>
@@ -70,6 +64,47 @@ export function hindiPlayback(text: string) {
     .replace(/\bSG\b/g, "एस जी")
     .replace(/\bRERA\b/g, "रेरा");
 }
+function localHindi(device: Device) {
+  return device.speechSynthesis
+    ?.getVoices()
+    .find((v) => v.localService && /^hi(?:[-_]|$)/i.test(v.lang));
+}
+
+// A capability check only. Never request microphone permission or start playback.
+export async function checkHindi(device: Device) {
+  const Engine = device.SpeechRecognition ?? device.webkitSpeechRecognition;
+  let recognition = "उपलब्ध नहीं";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    localHindi(device); // Let the browser populate the voice list.
+    if (device.isSecureContext && Engine?.available) {
+      const result = await Promise.race([
+        Engine.available({ langs: [locale], processLocally: true }),
+        new Promise<string>((resolve) => {
+          timer = setTimeout(() => resolve("timeout"), 8000);
+        }),
+      ]);
+      if (result === "available" && "processLocally" in new Engine())
+        recognition = "उपलब्ध";
+      if (result === "downloadable" || result === "downloading")
+        recognition = "भाषा पैक तैयार नहीं है";
+      if (result === "timeout") recognition = "फिर जाँचें";
+    }
+  } catch {
+    recognition = "जाँच नहीं हो सकी";
+  } finally {
+    clearTimeout(timer);
+  }
+  let playback = "उपलब्ध नहीं";
+  try {
+    if (device.SpeechSynthesisUtterance && localHindi(device))
+      playback = "उपलब्ध";
+  } catch {
+    playback = "जाँच नहीं हो सकी";
+  }
+  return `हिन्दी पहचान · ${recognition}। हिन्दी आवाज़ · ${playback}।`;
+}
+
 export class HindiPractice {
   private version = 0;
   private mic?: Recognition;
@@ -102,9 +137,7 @@ export class HindiPractice {
     const Utterance = this.device.SpeechSynthesisUtterance;
     if (!synth || !Utterance) return this.stop("noVoice");
     try {
-      const voice = synth
-        .getVoices()
-        .find((v) => v.localService && /^hi(?:[-_]|$)/i.test(v.lang));
+      const voice = localHindi(this.device);
       if (!voice) return this.stop("noVoice");
       const line = new Utterance(hindiPlayback(text));
       line.voice = voice;

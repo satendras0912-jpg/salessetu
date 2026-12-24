@@ -28,7 +28,7 @@ function load(path, dependencies = {}) {
   return exports;
 }
 
-const { HindiPractice, hindiPlayback, spokenUnits } = load(
+const { checkHindi, HindiPractice, hindiPlayback, spokenUnits } = load(
   "lib/voice/hindi-practice.ts",
 );
 const { practiceProjects } = load("lib/voice/project-catalog.server.ts", {
@@ -236,6 +236,12 @@ test(prefix + "time limits stop recognition and stale speech", async (ctx) => {
 test(prefix + "Hindi units and isolated practice boundaries", () => {
   assert.equal(
     converse(start, spokenUnits("रुक जाइए।"), "hi", projects).state.closed,
+    "Ended",
+  );
+  assert.equal(spokenUnits("रुक जाइए।"), "रुक जाइए।");
+  assert.equal(
+    converse(start, spokenUnits("दोबारा कॉल ना करें"), "hi", projects).state
+      .closed,
     "Do not contact",
   );
   assert.equal(spokenUnits("तीन बीएचके"), "3 BHK");
@@ -245,3 +251,25 @@ test(prefix + "Hindi units and isolated practice boundaries", () => {
     /\b(fetch|WebSocket|MediaRecorder|getUserMedia|localStorage|sessionStorage|sendBeacon|supabase|install)\b/,
   );
 });
+
+test(
+  prefix + "check recognition and voice separately without starting either",
+  async () => {
+    const t = fixture();
+    assert.equal(
+      await checkHindi(t.device),
+      "हिन्दी पहचान · उपलब्ध। हिन्दी आवाज़ · उपलब्ध।",
+    );
+    t.device.SpeechRecognition.available = async () => "downloadable";
+    t.device.speechSynthesis.getVoices = () => [
+      { lang: "hi-IN", localService: false },
+    ];
+    assert.match(
+      await checkHindi(t.device),
+      /भाषा पैक तैयार नहीं है। हिन्दी आवाज़ · उपलब्ध नहीं/,
+    );
+    t.device.isSecureContext = false;
+    assert.match(await checkHindi(t.device), /पहचान · उपलब्ध नहीं/);
+    assert.equal(t.mics.length + t.lines.length, 0);
+  },
+);
