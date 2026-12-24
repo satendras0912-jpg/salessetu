@@ -12,8 +12,8 @@ export const steps: Step[] = [
   {
     title: "Enquiry",
     ask: [
-      "नमस्ते, मैं {org} की सेल्स असिस्टेंट सिया हूँ। यह एक ऑटोमेटेड कॉल है। क्या आपने प्रॉपर्टी के लिए पूछा था और अभी दो मिनट बात कर सकते हैं?",
-      "Namaste, main {org} ki Sales Assistant Siya hoon. Yeh ek automated call hai. Kya aapne property ki enquiry ki thi aur abhi do minute baat kar sakte hain?",
+      "नमस्ते, मैं {org} की सेल्स असिस्टेंट सिया हूँ। क्या आपने प्रॉपर्टी के लिए पूछा था और अभी दो मिनट बात कर सकते हैं?",
+      "Namaste, main {org} ki Sales Assistant Siya hoon. Kya aapne property ki enquiry ki thi aur abhi do minute baat kar sakte hain?",
     ],
     options: [
       option(
