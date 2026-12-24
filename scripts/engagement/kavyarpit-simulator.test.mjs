@@ -30,6 +30,14 @@ function load(path, dependencies = {}) {
 const { steps, simulate, examples, exits, question } = load(
   "lib/voice/simulation.ts",
 );
+const { practiceProjects } = load("lib/voice/project-catalog.server.ts", {
+  "server-only": {},
+});
+const orgId = "89bbcdc7-b930-41d4-b4e8-790f425f8e9c";
+const catalog = practiceProjects(orgId);
+const { resolve, respond, layouts, topics } = load(
+  "lib/voice/project-knowledge.ts",
+);
 const prefix = "Kavyarpit Realty • ";
 const ready = examples[0].answers;
 test(prefix + "examples and buyer intent", () => {
@@ -110,6 +118,8 @@ test(prefix + "adaptive prompts and private local practice", () => {
   for (const file of [
     "app/dashboard/channels/simulator/Simulator.tsx",
     "lib/voice/simulation.ts",
+    "lib/voice/project-knowledge.ts",
+    "app/dashboard/channels/simulator/ProjectDesk.tsx",
   ]) {
     assert.doesNotMatch(
       read(file),
@@ -122,9 +132,9 @@ test(prefix + "adaptive prompts and private local practice", () => {
   );
 });
 test(
-  prefix + "owner and enrollment checked server-side, only display name passed",
+  prefix + "owner and enrollment checked before scoped project data",
   async () => {
-    const org = "kavyarpit-realty";
+    const org = orgId;
     let context = {
       organization: { id: org },
       membership: { isOwner: false, organizationId: org },
@@ -161,6 +171,7 @@ test(
               : null;
           },
         },
+        "@/lib/voice/project-catalog.server": { practiceProjects },
         "./Simulator": { default: "Simulator" },
       },
     );
@@ -174,6 +185,94 @@ test(
     const view = await Page();
     assert.deepEqual(view.props.children[1].props, {
       orgName: "Kavyarpit Realty",
+      projects: catalog,
     });
   },
 );
+
+test(prefix + "project snapshot and scope", () => {
+  assert.deepEqual(practiceProjects(""), []);
+  assert.deepEqual(practiceProjects("Kavyarpit Realty"), []);
+  assert.equal(catalog.length, 5);
+  assert.equal(new Set(catalog.map((p) => p.rera)).size, 5);
+  assert.equal(catalog.flatMap((p) => p.plans).length, 17);
+  for (const p of catalog) {
+    assert.match(p.rera, /^UPRERAPRJ\d{6}\/\d{2}\/20\d{2}$/);
+    assert.equal(new URL(p.url).hostname, "www.up-rera.in");
+    assert.ok(!p.code.includes("DEMO"));
+    for (const [b, c, other] of p.plans) {
+      assert.ok([3, 4].includes(b));
+      if (other) assert.ok(other > c);
+    }
+    for (const alias of p.aliases) {
+      const reply = resolve(catalog, [catalog[0]], alias + " रेरा");
+      assert.equal(reply.projects[0].code, p.code);
+      assert.match(respond(reply, "hi"), new RegExp(p.rera));
+    }
+    for (const lang of ["hi", "mix"]) {
+      for (const topic of Object.keys(topics)) {
+        const result = respond({ topic, projects: [p] }, lang);
+        assert.ok(result.length > 10);
+        assert.doesNotMatch(result, /₹|undefined|null|\bNaN\b/);
+      }
+    }
+  }
+});
+
+test(prefix + "all pairs, area types and BHK constraints", () => {
+  for (const a of catalog)
+    for (const b of catalog) {
+      if (a === b) continue;
+      for (const lang of ["hi", "mix"]) {
+        const q = resolve(catalog, [a], a.name + " vs " + b.name + " 3 BHK", 4);
+        const reply = respond(q, lang);
+        assert.equal(q.topic, "compare");
+        assert.ok(reply.includes(a.name) && reply.includes(b.name));
+        assert.match(reply, /3 BHK/);
+        assert.doesNotMatch(reply, /4 BHK|saleable|total|2225|1630/);
+      }
+    }
+  assert.equal(
+    layouts(catalog[4], 3).filter((row) => row[2] === 2225).length,
+    2,
+  );
+  assert.equal(catalog[4].areaType, "total");
+  assert.equal(layouts(catalog[1], 4).length, 0);
+  assert.match(
+    respond(resolve(catalog, [catalog[1]], "४ बीएचके"), "mix"),
+    /nahi hai/,
+  );
+});
+
+test(prefix + "opt-outs, sensitive enquiries and missing facts", () => {
+  const ask = (query) => resolve(catalog, [catalog[0]], query);
+  for (const q of [
+    "STOP price",
+    "don't call",
+    "do not contact",
+    "कॉल मत करना",
+    "call mat kro",
+  ]) {
+    assert.deepEqual(ask(q), { exit: "do_not_call" });
+    assert.equal(simulate(["confirmed", ask(q).exit]).band, "Stop");
+  }
+  for (const [q, topic] of [
+    ["३ BHK उपलब्ध है?", "price"],
+    ["Calisto price", "price"],
+    ["कब मिलेगा possession", "completion"],
+    ["EMI kitni hogi", "payment"],
+    ["किस्त", "payment"],
+    ["site visit", "visit"],
+    ["bahut mehnga hai", "objection"],
+    ["guaranteed ROI", "returns"],
+    ["SKA Unknown size", "unknown"],
+    ["SKA Divine vs SG Unknown size", "unknown"],
+    ["<script>foo</script>", "unknown"],
+  ]) {
+    assert.equal(ask(q).topic, topic, q);
+    assert.doesNotMatch(respond(ask(q), "mix"), /<script>|₹|confirmed booking/);
+  }
+  assert.match(respond(ask("possession"), "mix"), /declared completion.*alag/);
+  assert.match(respond(ask("price"), "mix"), /unconfirmed/);
+  assert.match(respond(ask("payment plan"), "mix"), /verify hona baaki/);
+});
