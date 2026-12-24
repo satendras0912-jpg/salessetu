@@ -16,6 +16,7 @@ import {
   type Project,
   type Turn,
 } from "@/lib/voice/project-knowledge";
+import Conversation from "./Conversation";
 import ProjectDesk from "./ProjectDesk";
 import "./simulator.css";
 
@@ -26,6 +27,7 @@ export default function Simulator({
   orgName: string;
   projects: Project[];
 }) {
+  const [natural, setNatural] = useState(false);
   const [history, setHistory] = useState<(Turn & { at: number })[]>([]);
   const [session, setSession] = useState(0);
   const [selection, setSelection] = useState<Project[]>([]);
@@ -111,6 +113,16 @@ export default function Simulator({
     setSound("Playing");
     window.speechSynthesis.speak(speech);
   }
+  // Only the enrolled Kavyarpit owner receives the practice catalog.
+  if (natural && projects.length > 0)
+    return (
+      <Conversation
+        orgName={orgName}
+        projects={projects}
+        initialLang={lang}
+        onGuided={() => setNatural(false)}
+      />
+    );
   return (
     <section className="ss-sim" aria-label="AI calling practice">
       <header>
@@ -136,6 +148,16 @@ export default function Simulator({
             </button>
           ))}
         </div>
+        {projects.length > 0 && (
+          <button
+            onClick={() => {
+              silence();
+              setNatural(true);
+            }}
+          >
+            Natural conversation →
+          </button>
+        )}
         <label>
           Load example{" "}
           <select

@@ -1,0 +1,307 @@
+"use client";
+import { useState, useRef } from "react";
+import {
+  converse,
+  start,
+  shortlist,
+  type Exchange,
+  type Profile,
+} from "@/lib/voice/conversation";
+import { question, type Language } from "@/lib/voice/simulation";
+import type { Project } from "@/lib/voice/project-knowledge";
+import "./conversation.css";
+
+const fields: [keyof Profile, string][] = [
+  ["budget", "Budget"],
+  ["purpose", "Purpose"],
+  ["area", "Location"],
+  ["excluded", "Avoid"],
+  ["commute", "Commute to"],
+  ["beds", "Bedrooms"],
+  ["timeline", "Timeline"],
+  ["finance", "Funding"],
+  ["concern", "Concern"],
+  ["when", "Preferred visit"],
+];
+export default function Conversation({
+  projects,
+  orgName,
+  initialLang,
+  onGuided,
+  examples = [],
+}: {
+  projects: Project[];
+  orgName: string;
+  initialLang: Language;
+  onGuided?: () => void;
+  examples?: { name: string; lines: string[] }[];
+}) {
+  const [lang, setLang] = useState(initialLang);
+  const [history, setHistory] = useState<Exchange[]>([]);
+  const [draft, setDraft] = useState("");
+  const [caseId, setCase] = useState("");
+  const chat = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  if (!projects.length) return null;
+  const current = history[history.length - 1]?.state ?? start;
+  const p = current.profile;
+  const hi = lang === "hi";
+  const active = examples.find((x) => x.name === caseId);
+  const options =
+    current.confirmed && !current.closed && (p.area || p.beds || p.excluded)
+      ? shortlist(p, projects)
+      : [];
+  function scroll() {
+    requestAnimationFrame(() => {
+      if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
+      input.current?.focus({ preventScroll: true });
+    });
+  }
+  function reset(name = "") {
+    setHistory([]);
+    setCase(name);
+    setDraft("");
+    scroll();
+  }
+  function submit(value: string) {
+    if (!value.trim() || current.closed || value.length > 360) return;
+    const turn = converse(current, value, lang, projects);
+    setHistory([...history.slice(-29), turn]);
+    setDraft("");
+    scroll();
+  }
+  const hints = current.confirmed
+    ? hi
+      ? [
+          "कीमत ज़्यादा है, महंगा लगता है",
+          "वेव सिटी दूर है",
+          "Calisto vs Divine 3 BHK",
+          "परिवार से बात करनी है",
+          "सलाहकार से बात करनी है",
+        ]
+      : [
+          "Price bahut mehnga hai",
+          "Wave City door hai",
+          "Calisto vs Divine 3 BHK",
+          "Family se poochna hai",
+          "Advisor se baat karni hai",
+        ]
+    : hi
+      ? [
+          "हाँ, मेरा बजट डेढ़ करोड़ है",
+          "जी, अभी बात कर सकते हैं",
+          "अभी व्यस्त हूँ",
+        ]
+      : [
+          "Haan, budget 1.5 Cr hai",
+          "Yes, abhi baat kar sakte hain",
+          "Abhi busy hoon",
+        ];
+  const next = active?.lines[history.length];
+  return (
+    <section
+      className="ss-sim ss-free"
+      aria-label="Natural conversation practice"
+    >
+      <header>
+        <div>
+          <small>SALESSETU　 /　 {orgName}</small>
+          <h1>Siya · Natural conversation</h1>
+          <p>Play the buyer. Use fictional details only.</p>
+        </div>
+        <span className="ss-mode">●　Practice only</span>
+      </header>
+      <div className="ss-toolbar">
+        <div className="ss-toggle">
+          {(["hi", "mix"] as const).map((l) => (
+            <button
+              key={l}
+              aria-pressed={lang === l}
+              onClick={() => setLang(l)}
+            >
+              {l === "hi" ? "हिन्दी" : "Hinglish"}
+            </button>
+          ))}
+        </div>
+        {examples.length > 0 && (
+          <label>
+            Practice case
+            <select value={caseId} onChange={(e) => reset(e.target.value)}>
+              <option value="">Free practice</option>
+              {examples.map((item, i) => (
+                <option key={item.name} value={item.name}>
+                  {i + 1}. {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {onGuided && <button onClick={onGuided}>← Guided practice</button>}
+        <button onClick={() => reset()}>↻ Start over</button>
+      </div>
+      <div className="ss-grid">
+        <div className="ss-panel">
+          <div className="ss-speaker">
+            <strong aria-hidden>S</strong>
+            <b>
+              Siya <small>Sales Assistant</small>
+            </b>
+            <span>
+              {current.closed
+                ? "Ended"
+                : current.confirmed
+                  ? "Enquiry confirmed"
+                  : "Opening"}
+            </span>
+          </div>
+          <div
+            className="ss-log"
+            ref={chat}
+            role="log"
+            aria-label="Conversation transcript"
+            tabIndex={0}
+          >
+            {history.length < 30 && <p>{question(0, lang, orgName, [])}</p>}
+            {history.map((t, i) => (
+              <div key={i}>
+                <p className="ss-buyer">
+                  <small>BUYER</small>
+                  {t.buyer}
+                </p>
+                <p>
+                  <small>SIYA</small>
+                  {t.reply}
+                </p>
+              </div>
+            ))}
+          </div>
+          {current.closed ? (
+            <div className="ss-report">
+              <h3>{current.closed}</h3>
+              <p>No action taken outside practice.</p>
+              <button onClick={() => reset(caseId)}>Practise again</button>
+            </div>
+          ) : (
+            <>
+              {active ? (
+                <div className="ss-picks">
+                  {next ? (
+                    <button onClick={() => submit(next)}>
+                      Next buyer reply　·　{next}
+                    </button>
+                  ) : (
+                    <span>Case complete · Continue in your own words</span>
+                  )}
+                </div>
+              ) : (
+                <div className="ss-picks">
+                  {hints.map((h) => (
+                    <button key={h} onClick={() => submit(h)}>
+                      {h}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                autoComplete="off"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit(draft);
+                }}
+              >
+                <textarea
+                  ref={input}
+                  rows={2}
+                  maxLength={360}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Buyer reply"
+                  placeholder={
+                    hi ? "ग्राहक की तरह अपना जवाब लिखें…" : "Type as the buyer…"
+                  }
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      submit(draft);
+                    }
+                  }}
+                />
+                <button type="submit" disabled={!draft.trim()}>
+                  {hi ? "जवाब दें" : "Reply"} →
+                </button>
+              </form>
+              <div className="ss-top">
+                <button
+                  onClick={() =>
+                    submit(hi ? "दोबारा संपर्क मत करें" : "Do not contact me")
+                  }
+                >
+                  {hi ? "संपर्क रोकें" : "Do not contact"}
+                </button>
+                <span>{draft.length} / 360</span>
+              </div>
+            </>
+          )}
+        </div>
+        <aside className="ss-panel">
+          <small>BUYER SUMMARY</small>
+          <h3>{current.next}</h3>
+          <dl>
+            {fields.map(([k, label]) =>
+              p[k] !== undefined ? (
+                <div key={k}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {p[k]}
+                    {k === "beds" ? " BHK" : ""}
+                  </dd>
+                </div>
+              ) : null,
+            )}
+          </dl>
+          {!Object.keys(p).length && (
+            <p>As the buyer replies, their preferences will appear here.</p>
+          )}
+          {current.selected.length > 0 && (
+            <p>Discussed · {current.selected.map((x) => x.name).join(" / ")}</p>
+          )}
+          {options.length > 0 && (
+            <div className="ss-short">
+              <small>LAYOUT MATCHES</small>
+              {options.map((x) => (
+                <div key={x.code}>
+                  <b>{x.name}</b>
+                  <p>
+                    {x.area} ·{" "}
+                    {[...new Set(x.plans.map((r) => r[0]))]
+                      .filter((n) => !p.beds || p.beds === n)
+                      .join(" / ")}{" "}
+                    BHK
+                  </p>
+                </div>
+              ))}
+              <p>
+                Based on area and BHK only. Price and availability need a
+                current builder quote.
+              </p>
+            </div>
+          )}
+          <div className="ss-notes">
+            <h4>Private rehearsal</h4>
+            <p>
+              Rule-based replies. No calls, messages, CRM updates or
+              appointments. Only the latest 30 exchanges are shown. Reload to
+              clear.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}
