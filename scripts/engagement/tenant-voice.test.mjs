@@ -145,15 +145,15 @@ test("Sub-account uses customer KYC, seals one-time token and rejects another pa
     sub_account: account,
     auth_credentials: { auth_id: route.sub, auth_token: "synthetic-sub-token" },
   };
-  const { p, calls, provision } = provider(data, data, {
+  const { p, calls, createCandidate } = provider(data, data, {
     ...data,
     sub_account: { ...account, parent_auth_id: "MA_Other" },
   });
   assert.equal(moduleFor("vobiz", {}, {}).parentConfig(), null);
   const create = () =>
-    provision(p, "org", "Sample", "owner@example.test", "private_limited");
+    createCandidate(p, "org", "Sample", "owner@example.test", "private_limited");
   const first = await create();
-  assert.equal(first.sub_auth_id, route.sub);
+  assert.equal(first.pending_sub_auth_id, route.sub);
   assert.equal(JSON.stringify(first).includes("synthetic-sub-token"), false);
   assert.notEqual(first.sealed_token, (await create()).sealed_token);
   assert.equal(JSON.parse(calls[0].body).kyc_mode, "customer_use");
@@ -316,7 +316,8 @@ test("Kavyarpit KYC requires an approved parent, consistent identities and an un
   };
   const api = provider(
     brief,
-    account,
+    { ...account, name: business, email: "fixture@example.invalid" },
+    k,
     brief,
     { ...account, parent_auth_id: "MA_Other" },
     account,
@@ -328,15 +329,20 @@ test("Kavyarpit KYC requires an approved parent, consistent identities and an un
     account,
     { ...k, cin_verified_name: "Mismatch" },
   );
-  const make = () =>
-    api.provision(
+  const make = async () => {
+    const saved = await api.createCandidate(
       api.p,
       "kavyarpit",
       business,
       "fixture@example.invalid",
       "private_limited",
     );
-  assert.equal((await make()).sub_auth_id, route.sub);
+    await api.verifyCandidate(
+      api.p, saved.pending_sub_auth_id, business, "fixture@example.invalid", "private_limited",
+    );
+    return saved;
+  };
+  assert.equal((await make()).pending_sub_auth_id, route.sub);
   await assert.rejects(make());
   const check = () =>
     api.checkAccount(api.p, route.sub, "private_limited", business);

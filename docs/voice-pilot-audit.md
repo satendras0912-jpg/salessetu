@@ -37,3 +37,29 @@ node --test --test-name-pattern=Kavyarpit scripts/engagement/kavyarpit-voice.tes
 Checks cover owner and non-owner access, anonymous grants, revocation, stale or mismatched setup, cap boundaries, IST month accounting, DNC, seven weighted fields, no implied booking, mixed stop signals, matching execution IDs, text consent and rendered controls. The tests cannot establish actual Vobiz account eligibility, provider-side recording settings, actual number assignment, network delivery or live billing.
 
 See [Vobiz sub-account KYC](https://www.vobiz.ai/docs/sub-accounts/kyc/overview), [Vobiz terms](https://www.vobiz.ai/legal/), [Bolna execution](https://www.bolna.ai/docs/api-reference/executions/get_execution).
+
+## Recovery after sub-account creation
+
+Apply the pending-subaccount migration before deploying the server and owner page.
+Keep the approved parent unset until written eligibility is confirmed. Keep pilot
+dispatch and customer messaging off. No step here orders a line or approves calling.
+
+- The create operation needs explicit owner confirmation. It can trigger provider
+  KYC reminders. Never exercise it against Vobiz during offline testing.
+- The server reserves the returned sub-account ID and stores the encrypted token
+  before reading the provider again. Review rows cannot grant access to KYC,
+  line pairing or calling. Only the initiating owner may check a saved receipt.
+- **Check existing Vobiz account** reads that exact account under the approved
+  parent and checks its KYC record. No form-supplied sub-account ID is accepted.
+  A successful match advances to linked with calls blocked and KYC pending.
+  Refresh separately to apply document and carrier checks.
+- If the initial POST times out, the receipt cannot be saved, or ownership fields
+  are missing, keep the hold. An operator must reconcile the original request
+  with Vobiz. Do not reset the row, create a second account or ask for tokens in chat.
+  On rollback, preserve pending receipts and pause provisioning until restored.
+
+Run the isolated recovery exercise with synthetic Kavyarpit data using
+`node --test scripts/engagement/kavyarpit-subaccount.test.mjs`.
+The fixture loads the voice migrations on a minimal local database and mocks all HTTP.
+See [creation](https://www.vobiz.ai/docs/sub-accounts/create-subaccount) and
+[customer verification](https://www.vobiz.ai/docs/sub-accounts/kyc/overview).

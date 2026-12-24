@@ -10,7 +10,8 @@ import {
   hostedKyc,
   checkLine,
   parentConfig,
-  provision,
+  createCandidate,
+  verifyCandidate,
 } from "@/lib/voice/vobiz";
 
 const page = "/dashboard/channels";
@@ -79,6 +80,38 @@ async function handle(
           : "resumed")
     );
   }
+  const finish = async (
+    parent: NonNullable<ReturnType<typeof parentConfig>>,
+    id: string,
+    ownerEmail: string,
+  ) => {
+    await verifyCandidate(parent, id, row.legal_name, ownerEmail, row.entity_type);
+    const saved = await db.rpc("finish_voice_setup", {
+      org,
+      actor,
+      expected_parent: parent.id,
+      expected_sub: id,
+      expected_name: row.legal_name,
+      expected_entity: row.entity_type,
+    });
+    if (saved.error || saved.data !== true) throw Error("Check link");
+    return page + "?notice=linked";
+  };
+  if (action === "recheck") {
+    const parent = parentConfig();
+    if (
+      !parent ||
+      !email ||
+      row.phase !== "review" ||
+      row.parent_auth_id !== parent.id ||
+      !row.pending_sub_auth_id ||
+      row.initiated_by !== actor ||
+      row.prepared_by !== actor
+    )
+      throw Error("Review required");
+    return finish(parent, row.pending_sub_auth_id, email)
+      .catch(() => page + "?notice=review");
+  }
   if (
     row.phase === "invited" &&
     form.get("confirm") === "yes" &&
@@ -98,24 +131,26 @@ async function handle(
     const claim = await db.rpc("begin_voice_setup", { org, actor });
     if (claim.error || claim.data !== true) throw Error("Check setup");
     try {
-      const link = await provision(
+      const receipt = await createCandidate(
         parent,
         org,
         row.legal_name,
         email,
         row.entity_type,
       );
-      const saved = await edit({ ...link, phase: "linked" })
+      const saved = await edit({ ...receipt, phase: "review" })
         .eq("phase", "creating")
         .eq("initiated_by", actor)
         .select("organization_id")
         .single();
-      if (saved.error) throw Error("Check link");
+      if (saved.error || !saved.data) throw Error("Check receipt");
+      return await finish(parent, receipt.pending_sub_auth_id, email);
     } catch {
-      await edit({ phase: "review" }).eq("phase", "creating");
+      await edit({ phase: "review" })
+        .eq("phase", "creating")
+        .eq("initiated_by", actor);
       return page + "?notice=review";
     }
-    return page + "?notice=linked";
   }
   const p = linkedParent(row);
   if (

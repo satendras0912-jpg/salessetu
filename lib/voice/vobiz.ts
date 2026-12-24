@@ -38,7 +38,8 @@ async function request(
   requireMatch(r.ok);
   return r.json();
 }
-export async function provision(
+// Persist this receipt before any further provider I/O. It cannot be used as a link.
+export async function createCandidate(
   p: Parent,
   org: string,
   name: string,
@@ -62,17 +63,12 @@ export async function provision(
       (sub?.auth_id ?? sub?.id) === id &&
       (sub.parent_auth_id == null || sub.parent_auth_id === p.id) &&
       (sub.kyc_mode == null || sub.kyc_mode === "customer_use") &&
+      (sub.business_type == null || sub.business_type === entity) &&
+      (sub.name == null || sub.name === name) &&
+      (sub.email == null || sub.email === email) &&
       typeof creds.auth_token === "string" &&
-      creds.auth_token.length > 0,
+      creds.auth_token.trim().length > 0,
   );
-  if (!sub.parent_auth_id || !sub.auth_id || !sub.kyc_mode) {
-    const owned = await request(p, "accounts/" + p.id + "/sub-accounts/" + id);
-    requireMatch(
-      owned.auth_id === id &&
-        owned.parent_auth_id === p.id &&
-        owned.kyc_mode === "customer_use",
-    );
-  }
   const nonce = randomBytes(12),
     cipher = createCipheriv("aes-256-gcm", p.key, nonce);
   cipher.setAAD(Buffer.from([org, p.id, id].join(":")));
@@ -83,11 +79,42 @@ export async function provision(
     cipher.getAuthTag(),
   ]);
   return {
-    sub_auth_id: String(id),
+    pending_sub_auth_id: id,
     parent_auth_id: p.id,
     sealed_token: "v1." + bytes.toString("base64"),
   };
 }
+// Recovery can only inspect the specific saved account. Do not list siblings,
+// resend a KYC invitation, buy a number or repeat account creation.
+export async function verifyCandidate(
+  p: Parent,
+  id: string,
+  name: string,
+  email: string,
+  entity: string,
+) {
+  requireMatch(typeof id === "string" && subPattern.test(id));
+  const a = await request(p, "accounts/" + p.id + "/sub-accounts/" + id);
+  requireMatch(
+    a.auth_id === id &&
+      a.parent_auth_id === p.id &&
+      a.kyc_mode === "customer_use" &&
+      a.enabled === true &&
+      a.name === name &&
+      a.email === email &&
+      (a.business_type == null || a.business_type === entity),
+  );
+  const k = await request(p, "sub-accounts/" + id + "/kyc/status");
+  requireMatch(
+    k.auth_id === id &&
+      k.business_type === entity &&
+      ["pending", "partial", "failed", "verified"].includes(k.kyc_status) &&
+      a.kyc_calls_blocked === (k.kyc_status !== "verified"),
+  );
+  // This validates account ownership only. The existing refresh flow performs
+  // the independent legal identity and carrier checks before any line binding.
+}
+
 export async function hostedKyc(p: Parent, id: string) {
   requireMatch(subPattern.test(id));
   const r = await request(p, "sub-accounts/" + id + "/kyc-sessions", {
