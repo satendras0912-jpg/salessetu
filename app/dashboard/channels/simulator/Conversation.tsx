@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   converse,
   start,
@@ -9,7 +9,27 @@ import {
 } from "@/lib/voice/conversation";
 import { question, type Language } from "@/lib/voice/simulation";
 import type { Project } from "@/lib/voice/project-knowledge";
+import {
+  HindiPractice,
+  checkHindi,
+  spokenUnits,
+  type VoiceState,
+} from "@/lib/voice/hindi-practice";
 import "./conversation.css";
+
+const voiceHints: Record<VoiceState, string> = {
+  idle: "एक बार में एक जवाब बोलें। सिर्फ़ काल्पनिक जानकारी दें।",
+  checking: "डिवाइस पर हिन्दी की सुविधा जाँच रही हूँ…",
+  speaking: "सिया बोल रही है। बीच में बोलने के लिए नीचे दबाएँ।",
+  listening: "अब बोलिए। एक जवाब के बाद माइक बंद हो जाएगा।",
+  noMic:
+    "इस ब्राउज़र में डिवाइस पर हिन्दी पहचान उपलब्ध नहीं है। टाइप करके अभ्यास करें।",
+  noVoice: "डिवाइस की हिन्दी आवाज़ उपलब्ध नहीं है। सिया का जवाब ऊपर पढ़ें।",
+  blocked: "माइक की अनुमति या डिवाइस उपलब्ध नहीं है। आप टाइप कर सकते हैं।",
+  pack: "इस डिवाइस पर हिन्दी का ऑफलाइन भाषा पैक तैयार नहीं है। अभी टाइप करें।",
+  retry: "आवाज़ स्पष्ट नहीं मिली। फिर कोशिश करें या टाइप करें।",
+  tooLong: "जवाब लंबा है। कृपया एक बार में एक बात बोलें।",
+};
 
 const fields: [keyof Profile, string][] = [
   ["budget", "Budget"],
@@ -37,11 +57,30 @@ export default function Conversation({
   examples?: { name: string; lines: string[] }[];
 }) {
   const [lang, setLang] = useState(initialLang);
-  const [history, setHistory] = useState<Exchange[]>([]);
+  const [history, setHistory] = useState<(Exchange & { hindi: string })[]>([]);
   const [draft, setDraft] = useState("");
   const [caseId, setCase] = useState("");
   const chat = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [capability, setCapability] = useState("");
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const voice = useRef<HindiPractice | null>(null);
+  useEffect(() => {
+    const player = new HindiPractice(window, setVoiceState);
+    voice.current = player;
+    const quiet = () => player.stop();
+    const visibility = () => {
+      if (document.hidden) quiet();
+    };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", quiet);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", quiet);
+      player.stop("idle", true);
+      voice.current = null;
+    };
+  }, []);
   if (!projects.length) return null;
   const current = history[history.length - 1]?.state ?? start;
   const p = current.profile;
@@ -51,25 +90,39 @@ export default function Conversation({
     current.confirmed && !current.closed && (p.area || p.beds || p.excluded)
       ? shortlist(p, projects)
       : [];
-  function scroll() {
+  function scroll(focus = true) {
     requestAnimationFrame(() => {
       if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
-      input.current?.focus({ preventScroll: true });
+      if (focus) input.current?.focus({ preventScroll: true });
     });
   }
   function reset(name = "") {
+    voice.current?.stop();
     setHistory([]);
     setCase(name);
     setDraft("");
     scroll();
   }
-  function submit(value: string) {
+  function submit(value: string, spoken = false) {
     if (!value.trim() || current.closed || value.length > 360) return;
-    const turn = converse(current, value, lang, projects);
-    setHistory([...history.slice(-29), turn]);
+    voice.current?.stop();
+    const turn = converse(
+      current,
+      spoken ? spokenUnits(value) : value,
+      lang,
+      projects,
+    );
+    if (spoken && turn.buyer === spokenUnits(value)) turn.buyer = value.trim();
+    const hindi =
+      lang === "hi"
+        ? turn.reply
+        : converse(current, value, "hi", projects).reply;
+    setHistory([...history.slice(-29), { ...turn, hindi }]);
     setDraft("");
-    scroll();
+    scroll(!spoken);
+    if (spoken && !turn.state.closed) voice.current?.speak(turn.reply);
   }
+  const busy = voiceState === "checking" || voiceState === "listening";
   const hints = current.confirmed
     ? hi
       ? [
@@ -117,7 +170,10 @@ export default function Conversation({
             <button
               key={l}
               aria-pressed={lang === l}
-              onClick={() => setLang(l)}
+              onClick={() => {
+                voice.current?.stop();
+                setLang(l);
+              }}
             >
               {l === "hi" ? "हिन्दी" : "Hinglish"}
             </button>
@@ -183,6 +239,78 @@ export default function Conversation({
             </div>
           ) : (
             <>
+              {hi && (
+                <div
+                  className="ss-voice"
+                  aria-label="Hindi voice practice"
+                  role="group"
+                >
+                  <div className="ss-top">
+                    <strong>हिन्दी आवाज़</strong>
+                    <small>ON DEVICE</small>
+                  </div>
+                  <p role="status">{voiceHints[voiceState]}</p>
+                  <div className="ss-voice-actions">
+                    <button
+                      type="button"
+                      disabled={!!draft.trim() && !busy}
+                      onClick={() => {
+                        if (busy) {
+                          voice.current?.stop();
+                          return;
+                        }
+                        void voice.current?.listen((text) =>
+                          submit(text, true),
+                        );
+                      }}
+                    >
+                      {busy
+                        ? "माइक रोकें"
+                        : voiceState === "speaking"
+                          ? "सिया को रोककर बोलें"
+                          : "माइक से बोलें"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (voiceState === "speaking") {
+                          voice.current?.stop();
+                          return;
+                        }
+                        voice.current?.speak(
+                          history[history.length - 1]?.hindi ??
+                            question(0, "hi", orgName, []),
+                        );
+                      }}
+                    >
+                      {voiceState === "speaking"
+                        ? "आवाज़ रोकें"
+                        : "सिया को सुनें"}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      busy ||
+                      voiceState === "speaking" ||
+                      capability === "जाँच जारी है…"
+                    }
+                    onClick={async () => {
+                      setCapability("जाँच जारी है…");
+                      setCapability(await checkHindi(window));
+                    }}
+                  >
+                    बिना माइक खोले हिन्दी सुविधा जाँचें
+                  </button>
+                  <p aria-live="polite">{capability}</p>
+                  <p>
+                    {draft.trim()
+                      ? "माइक के लिए पहले लिखा हुआ जवाब पूरा करें या मिटाएँ।"
+                      : "माइक सिर्फ़ बटन दबाने पर खुलेगा। ऑडियो सेव नहीं होगा।"}
+                  </p>
+                </div>
+              )}
               {active ? (
                 <div className="ss-picks">
                   {next ? (
@@ -220,7 +348,10 @@ export default function Conversation({
                     hi ? "ग्राहक की तरह अपना जवाब लिखें…" : "Type as the buyer…"
                   }
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => {
+                    voice.current?.stop();
+                    setDraft(e.target.value);
+                  }}
                   onKeyDown={(e) => {
                     if (
                       e.key === "Enter" &&
