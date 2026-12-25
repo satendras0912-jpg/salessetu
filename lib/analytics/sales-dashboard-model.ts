@@ -1,5 +1,5 @@
 export type SalesLead = {
-  id: string; full_name: string | null; lead_status: string;
+  attributionLabel?: string; id: string; full_name: string | null; lead_status: string;
   lead_temperature: string | null; qualification_status: string;
   qualification_score: number | null; ai_qualified: boolean | null; preferred_location: string | null;
   budget_min: number | string | null; budget_max: number | string | null;
@@ -10,7 +10,7 @@ export type SalesTask = { id: string; lead_id: string; title: string; status: st
 export type SalesVisit = { id: string; lead_id: string; title: string; status: string; project_name: string | null; scheduled_start_at: string; outcome: string | null };
 export type SalesDeal = { id: string; lead_id: string; status: string; quoted_price_snapshot: number | string | null; agreed_price: number | string | null; booking_probability: number | string | null; next_action_at: string | null; currency_code: string | null };
 export type SalesVisualData = {
-  generatedAt: string; leads: SalesLead[]; tasks: SalesTask[]; visits: SalesVisit[];
+  separateTests?: boolean; generatedAt: string; leads: SalesLead[]; tasks: SalesTask[]; visits: SalesVisit[];
   deals: SalesDeal[]; sources: { id: string; name: string }[];
 };
 export type SalesStage = "all" | "qualified" | "visit" | "deal" | "won";
@@ -58,10 +58,16 @@ export function summarizeSalesVisuals(data: SalesVisualData, location = "all") {
     activeTasks.filter(task => salesTaskQueue(task.due_at, data.generatedAt) === key)
       .sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at)),
   ])) as Record<SalesQueue, SalesTask[]>;
-  const sources = [...new Set(leads.map(lead => lead.lead_source_id))].map(id => ({
-    id: id ?? "unknown", label: data.sources.find(source => source.id === id)?.name ?? "Unattributed",
-    count: leads.filter(lead => lead.lead_source_id === id).length,
-  })).sort((a, b) => b.count - a.count);
+  const counts = new Map<string, { id: string; label: string; count: number }>();
+  const names = new Map(data.sources.map(s => [s.id, s.name]));
+  for (const lead of leads) {
+    const id = lead.attributionLabel ? "channel:" + lead.attributionLabel : lead.lead_source_id ?? "unknown";
+    const label = lead.attributionLabel ?? names.get(lead.lead_source_id ?? "") ?? "Unattributed";
+    const row = counts.get(id) ?? {id, label, count: 0};
+    row.count++;
+    counts.set(id, row);
+  }
+  const sources = [...counts.values()].sort((a,b) => b.count - a.count);
   const upcomingVisits = visits.filter(visit => !["completed", "cancelled", "no_show"].includes(visit.status))
     .sort((a, b) => Date.parse(a.scheduled_start_at) - Date.parse(b.scheduled_start_at));
   const open = leads.filter(lead => !["booked","lost","duplicate","invalid","archived","unqualified"].includes(lead.lead_status))

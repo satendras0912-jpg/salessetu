@@ -109,7 +109,7 @@ function formatBudget(lead: LeadListItem): string {
 
 function getSourceLabel(lead: LeadListItem): string {
   return (
-    lead.source?.name ?? lead.utmSource ?? lead.campaignName ?? "Unknown source"
+    lead.attributionLabel ?? lead.source?.name ?? lead.utmSource ?? lead.campaignName ?? "Unknown source"
   );
 }
 

@@ -1,3 +1,4 @@
+import { KR_WORKSPACE } from "@/lib/analytics/reporting-scope";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -98,6 +99,7 @@ function createPageHref(
     params.set("sourceId", filters.sourceId);
   }
 
+  if (filters.testOnly) params.set("group", "test");
   if (filters.includeArchived) {
     params.set("includeArchived", "true");
   }
@@ -148,6 +150,7 @@ export default async function LeadOperationsPage({
   const rawParams = await searchParams;
 
   const filters: LeadListFilters = {
+    testOnly: organizationId === KR_WORKSPACE && getSingleValue(rawParams.group) === "test",
     search:
       getSingleValue(rawParams.search).trim() ||
       undefined,
@@ -271,6 +274,11 @@ export default async function LeadOperationsPage({
 
       <LiveLeadListRefresh organizationId={organizationId} />
 
+      {organizationId === KR_WORKSPACE && <nav aria-label="Lead groups" className="flex flex-wrap items-center gap-4 text-sm">
+        <Link href="/dashboard/leads" aria-current={!filters.testOnly ? "page" : undefined} className="text-cyan-200 underline">Sales enquiries</Link>
+        <Link href="/dashboard/leads?group=test&includeArchived=true" aria-current={filters.testOnly ? "page" : undefined} className="text-cyan-200 underline">Test records</Link>
+        <strong className="text-amber-200">{filters.testOnly ? "Test records only · Do not contact" : "Reviewed tests excluded · Verify enquiries before contact"}</strong>
+      </nav>}
       {/* Summary cards */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <article className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">

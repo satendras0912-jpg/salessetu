@@ -1,4 +1,5 @@
 import "server-only";
+import { KR_WORKSPACE } from "@/lib/analytics/reporting-scope";
 
 import { requirePermissionAccess } from "@/lib/auth/access-control";
 import { createClient } from "@/lib/supabase/server";
@@ -71,5 +72,5 @@ export async function getLeadAttributionDashboard() {
   const byDimension = (dimension: AttributionRpcRow["dimension"]) => rows.filter((row) => row.dimension === dimension).map(mapRow);
   const bySource = byDimension("source");
   const totals = bySource.reduce((summary, row) => ({ leads: summary.leads + row.leads, qualified: summary.qualified + row.qualified, followUpReached: summary.followUpReached + row.followUpReached, siteVisitReached: summary.siteVisitReached + row.siteVisitReached, dealReached: summary.dealReached + row.dealReached, won: summary.won + row.won }), { leads: 0, qualified: 0, followUpReached: 0, siteVisitReached: 0, dealReached: 0, won: 0 });
-  return { guideRows, websiteRows, cohortStart: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString(), generatedAt: new Date().toISOString(), totals, bySource, byCampaign: byDimension("campaign"), byGeo: byDimension("geo") };
+  return { separateTests: organizationId === KR_WORKSPACE, guideRows, websiteRows, cohortStart: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString(), generatedAt: new Date().toISOString(), totals, bySource, byCampaign: byDimension("campaign"), byGeo: byDimension("geo") };
 }

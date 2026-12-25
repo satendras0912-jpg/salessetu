@@ -48,6 +48,7 @@ function service({ denied = false, error = null } = {}) {
       return {context:{organization:{id:'org-a'},user:{id:'user-a'}}};
     }};
     if (name.includes('supabase/server')) return {createClient:async () => ({from: (...args) => {calls.push(['from',...args]);return query;}})};
+    if (name.endsWith('reporting-scope')) return load('../../lib/analytics/reporting-scope.ts');
     if (name === 'server-only') return {};
     throw new Error(`Unexpected import ${name}`);
   });

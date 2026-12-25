@@ -1,4 +1,5 @@
 import "server-only";
+import { KR_WORKSPACE } from "@/lib/analytics/reporting-scope";
 
 import { createClient } from "@/lib/supabase/server";
 
@@ -161,13 +162,18 @@ export async function getPaymentReconciliation(
 
   if (bookingIds.length === 0) return emptyReconciliation(today);
 
-  const { data: bookingsData, error: bookingsError } = await supabase
+  let bookingQuery = supabase
     .from("bookings")
     .select("id,booking_number,project_name,unit_number,booking_currency,booking_status,lead_id")
     .eq("organization_id", organizationId)
     .eq("booking_status", "confirmed")
     .in("id", bookingIds);
 
+  // Keep the ledger intact. Only omit explicitly marked QA fixtures from this report and CSV.
+  if (organizationId === KR_WORKSPACE) {
+    bookingQuery = bookingQuery.or("metadata->>internal_qa.is.null,metadata->>internal_qa.neq.true,booking_number.not.like.QA-*");
+  }
+  const { data: bookingsData, error: bookingsError } = await bookingQuery;
   if (bookingsError) throw new Error(bookingsError.message || "Bookings could not be loaded.");
 
   const bookings = (bookingsData ?? []) as BookingRow[];

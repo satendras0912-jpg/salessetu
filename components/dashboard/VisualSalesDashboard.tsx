@@ -41,6 +41,10 @@ export default function VisualSalesDashboard({ data, organizationName }: { data:
         </div>
         <button type="button" onClick={() => startRefresh(() => router.refresh())} disabled={refreshing} className="rounded-xl border border-slate-600 bg-slate-900 px-4 py-3 text-sm font-medium hover:border-cyan-400 disabled:opacity-60">{refreshing ? "Refreshing data…" : "Refresh data"}</button>
       </header>
+      {data.separateTests && <div className="flex flex-wrap justify-between gap-2 text-sm text-slate-300">
+        <span>Active enquiries · Test records excluded · Buyer identity may still need verification</span>
+        <Link className="text-cyan-300 underline" href="/dashboard/leads?group=test&includeArchived=true">View test records →</Link>
+      </div>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link href="/dashboard/analytics/attribution" className="text-sm font-medium text-cyan-300 underline underline-offset-4">Open attribution report</Link>
         <p className="text-sm text-slate-400">Workspace records · {time(data.generatedAt)} IST</p>

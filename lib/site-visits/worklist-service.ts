@@ -1,4 +1,5 @@
 import "server-only";
+import { KR_WORKSPACE, SALES_ROWS } from "@/lib/analytics/reporting-scope";
 
 import { requirePermissionAccess } from "@/lib/auth/access-control";
 import { createClient } from "@/lib/supabase/server";
@@ -67,6 +68,9 @@ export async function getSiteVisitWorklist(filters: SiteVisitWorklistFilters) {
     .eq("leads.organization_id", organizationId)
     .is("deleted_at", null)
     .is("leads.deleted_at", null);
+  if (organizationId === KR_WORKSPACE) {
+    query = query.or(SALES_ROWS, { referencedTable: "leads" });
+  }
 
   query = filters.view === "completed"
     ? query.eq("status", "completed")
