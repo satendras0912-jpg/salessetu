@@ -65,6 +65,7 @@ export default function LeadFilters({
         method="get"
         className="grid gap-4 md:grid-cols-2 xl:grid-cols-6"
       >
+        {filters.testOnly && <input type="hidden" name="group" value="test" />}
         <label className="md:col-span-2 xl:col-span-2">
           <span className="mb-2 block text-sm font-medium text-slate-300">
             Search

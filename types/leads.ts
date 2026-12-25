@@ -5,6 +5,7 @@ export type LeadListFilters = {
   validationDecision?: string;
   sourceId?: string;
   includeArchived?: boolean;
+  testOnly?: boolean;
   page?: number;
   pageSize?: number;
 };
@@ -50,6 +51,7 @@ export type LeadAssignmentSummary = {
 };
 
 export type LeadListItem = {
+  attributionLabel?: string;
   id: string;
   organizationId: string;
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { KR_WORKSPACE, SALES_ROWS, krSourceLabel } from "@/lib/analytics/reporting-scope";
 import { requirePermissionAccess } from "@/lib/auth/access-control";
 import { createClient } from "@/lib/supabase/server";
 import { deriveGeoTag, geoTagLabel } from "@/lib/geo/geo-tag-contract";
@@ -27,13 +28,17 @@ export async function getSalesDashboardSnapshot(): Promise<SalesDashboardSnapsho
 
   try {
     const supabase = await createClient();
+    const separateTests = organizationId === KR_WORKSPACE;
     const results = await Promise.all(tables.map(async table => {
       const rows: Record<string, unknown>[] = [];
       for (let from = 0; from < DASHBOARD_RECORD_LIMIT; from += DASHBOARD_PAGE_SIZE) {
-        let query = supabase.from(table.name).select(table.fields, { count: "exact" })
+        const fields = separateTests && table.name === "leads"
+          ? table.fields + ",utm_source,capture_route:metadata->>capture_route_key" : table.fields;
+        let query = supabase.from(table.name).select(fields, { count: "exact" })
           .eq("organization_id", organizationId).order("id", { ascending: true });
         if (table.softDelete) query = query.is("deleted_at", null);
         if (table.name === "leads") query = query.neq("lead_status", "archived");
+        if (separateTests && table.name === "leads") query = query.or(SALES_ROWS);
         const { data, error, count } = await query.range(from, from + DASHBOARD_PAGE_SIZE - 1);
         if (error) throw new Error("Snapshot read failed");
         if (count !== null && count > DASHBOARD_RECORD_LIMIT) throw new RangeError("Dashboard record limit");
@@ -44,16 +49,24 @@ export async function getSalesDashboardSnapshot(): Promise<SalesDashboardSnapsho
       throw new RangeError("Dashboard record limit");
     }));
     const [rawLeads, tasks, visits, deals, sources] = results;
-    const leads = rawLeads.map(lead => {
+    const sourceNames = new Map(sources.map(s => [s.id, s.name]));
+    const leads = rawLeads.map(({utm_source, capture_route, ...lead}) => {
       const clean = (value: unknown) => typeof value === "string" ? value.trim() : "";
       const location = clean(lead.preferred_location), city = clean(lead.preferred_city);
       return {
         ...lead,
+        ...(separateTests ? { attributionLabel: krSourceLabel(utm_source, sourceNames.get(lead.lead_source_id), capture_route) } : {}),
         full_name: clean(lead.full_name) || [clean(lead.first_name), clean(lead.last_name)].filter(Boolean).join(" ") || "Buyer name unavailable",
         preferred_location: geoTagLabel(clean(lead.geo_tag)) || geoTagLabel(deriveGeoTag(location, city)) || location || city || "Location pending",
       };
     });
-    return { status: "ready", data: { generatedAt: new Date().toISOString(), leads, tasks, visits, deals, sources } as unknown as SalesVisualData };
+    const visible = new Set(rawLeads.map(row => row.id));
+    const inScope = (rows: Record<string, unknown>[]) =>
+      separateTests ? rows.filter(row => visible.has(row.lead_id)) : rows;
+    return { status: "ready", data: {
+      generatedAt: new Date().toISOString(), separateTests, leads, sources,
+      tasks: inScope(tasks), visits: inScope(visits), deals: inScope(deals),
+    } as unknown as SalesVisualData };
   } catch (error) {
     // An incomplete read must not appear as a complete zero-value chart.
     return { status: error instanceof RangeError ? "limited" : "unavailable" };

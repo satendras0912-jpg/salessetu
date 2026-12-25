@@ -84,6 +84,7 @@ const geo = load('../../lib/geo/geo-tag-contract.ts');
 function service({ organizationId = 'active-org', denied = false, failTable = '', count = 0 } = {}) {
   const queries = [];
   const exports = load('../../lib/analytics/sales-dashboard-service.ts', name => {
+    if (name.endsWith('reporting-scope')) return load('../../lib/analytics/reporting-scope.ts');
     if (name === 'server-only') return {};
     if (name.includes('access-control')) return { requirePermissionAccess: async options => {
       assert.deepEqual(Array.from(options.allOf), ['dashboard.view', 'leads.view', 'followups.view', 'site_visits.view', 'deals.view']);
@@ -154,4 +155,44 @@ test('attention lists honour location, omit closed records and prioritize hot bu
   const { attention } = summarizeSalesVisuals({...fixture,leads}, 'Noida');
   assert.deepEqual(Array.from(attention.unassigned,x=>x.id),['hot','old']);
   assert.deepEqual(Array.from(attention.contact,x=>x.id),['hot','new']);
+});
+
+test('KR groups by normalized source, leaves unknown traffic uncredited, isolates test tasks and never sends raw campaign metadata', async () => {
+  const rules = load('../../lib/analytics/reporting-scope.ts');
+  const kr = rules.KR_WORKSPACE;
+  assert.equal(rules.krSourceLabel('  Google   Ads ', 'CRM', null), 'Google Ads');
+  assert.equal(rules.krSourceLabel(' ', 'Referral', 'kavyarpit-web'), 'Referral');
+  assert.equal(rules.krSourceLabel(null, null, 'other'), 'Unattributed');
+  const captured = [];
+  const client = {from(table) {
+    const q = new Proxy({}, {get: (_,key) => (...args) => {
+      captured.push([table,key,...args]);
+      if(key !== 'range') return q;
+      const rows = {
+        leads: [{id:'A',capture_route:'kavyarpit-web',utm_source:null},{id:'B',capture_route:'kavyarpit-web'}],
+        follow_up_tasks: [{id:'1',lead_id:'A'},{id:'2',lead_id:'QA'}],
+        deals: [{id:'3',lead_id:'QA',status:'won'}]
+      };
+      return {data:rows[table]??[], count:(rows[table]??[]).length};
+    }});
+    return q;
+  }};
+  const api=load('../../lib/analytics/sales-dashboard-service.ts', name => {
+    if (name.endsWith('reporting-scope')) return rules;
+    if (name.includes('access-control')) return {requirePermissionAccess:async()=>({context:{organization:{id:kr}}})};
+    if (name.includes('geo-tag-contract')) return geo;
+    if (name.includes('supabase/server')) return {createClient:async()=>client};
+    return {};
+  });
+  const {data} = await api.getSalesDashboardSnapshot();
+  assert.ok(captured.some(([t,m,a])=>t==='leads' && m==='or' && a===rules.SALES_ROWS));
+  assert.equal(data.tasks.length,1);
+  assert.equal(data.deals.length,0);
+  assert.equal('capture_route' in data.leads[0],false);
+  const model=summarizeSalesVisuals(data);
+  assert.equal(model.sources[0].count,2);
+  assert.equal(model.sources[0].label,'Website · channel unknown');
+  const outside=service({count:2});
+  await outside.load();
+  assert.equal(outside.queries.some(q=>q.calls.some(([m])=>m==='or')),false);
 });

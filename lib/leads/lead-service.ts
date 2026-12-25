@@ -1,4 +1,5 @@
 import "server-only";
+import { KR_WORKSPACE, SALES_ROWS, krSourceLabel } from "@/lib/analytics/reporting-scope";
 
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,6 +16,7 @@ type LeadRow = {
   id: string;
   organization_id: string;
   lead_source_id: string | null;
+  capture_route?: string | null;
 
   first_name: string | null;
   last_name: string | null;
@@ -338,9 +340,11 @@ export async function getLeadList(
     }
   }
 
+  const fields: string = organizationId === KR_WORKSPACE
+    ? `${LEAD_SELECT},capture_route:metadata->>capture_route_key` : LEAD_SELECT;
   let query = supabase
     .from("leads")
-    .select(LEAD_SELECT, {
+    .select(fields, {
       count: "exact",
     })
     .eq("organization_id", organizationId)
@@ -349,6 +353,9 @@ export async function getLeadList(
       ascending: false,
     });
 
+  if (organizationId === KR_WORKSPACE) {
+    query = filters.testOnly ? query.eq("metadata->>kr_report_group", "test") : query.or(SALES_ROWS);
+  }
   if (!filters.includeArchived) {
     query = query.neq("lead_status", "archived");
   }
@@ -402,7 +409,7 @@ export async function getLeadList(
     data: leadData,
     error: leadError,
     count,
-  } = await query.range(from, to);
+  } = await query.range(from, to).overrideTypes<LeadRow[], { merge: false }>();
 
   if (leadError) {
     throw new Error(
@@ -410,7 +417,7 @@ export async function getLeadList(
     );
   }
 
-  const leadRows = (leadData ?? []) as LeadRow[];
+  const leadRows = leadData ?? [];
   const total = count ?? 0;
 
   if (leadRows.length === 0) {
@@ -721,6 +728,8 @@ export async function getLeadList(
         doNotCall: lead.do_not_call,
         doNotWhatsapp: lead.do_not_whatsapp,
 
+        attributionLabel: organizationId === KR_WORKSPACE
+          ? krSourceLabel(lead.utm_source, source?.name, lead.capture_route) : undefined,
         campaignName: lead.campaign_name,
         utmSource: lead.utm_source,
         utmMedium: lead.utm_medium,
