@@ -5,7 +5,7 @@ import {
   type Project,
   type Turn,
 } from "./project-knowledge";
-import type { Language } from "./simulation";
+import { adapt, address, defaults, type Style, type Locale } from "./adaptive";
 
 // In-memory rehearsal only. No raw text in the buyer profile, no provider actions.
 export type Profile = {
@@ -21,6 +21,8 @@ export type Profile = {
   commute?: string;
 };
 export type Session = {
+  style?: Style;
+  skipped?: string[];
   confirmed: boolean;
   profile: Profile;
   selected: Project[];
@@ -37,39 +39,42 @@ export const start: Session = {
   next: "Confirm enquiry",
 };
 export type Exchange = { state: Session; buyer: string; reply: string };
-type Pair = [string, string];
-const prompts: Record<string, Pair> = {
-  purpose: [
-    "घर अपने रहने के लिए देख रहे हैं या निवेश के लिए?",
-    "Ghar khud rehne ke liye chahiye ya investment ke liye?",
-  ],
-  area: [
-    "वेव सिटी, सिद्धार्थ विहार या कोई और इलाका पसंद है?",
-    "Wave City, Siddharth Vihar ya koi aur area pasand hai?",
-  ],
-  beds: ["कितने BHK का घर चाहिए?", "Kitne BHK ka ghar chahiye?"],
-  budget: [
-    "सभी खर्च मिलाकर कितना बजट रखना चाहेंगे?",
-    "Sab kharche mila kar kitna budget rakhna chahenge?",
-  ],
-  timeline: ["खरीदने का विचार कब तक है?", "Kab tak khareedne ka plan hai?"],
-  finance: [
-    "लोन लेने का विचार है या अपने फंड से खरीदेंगे?",
-    "Loan ka plan hai ya self-funded purchase hai?",
-  ],
-  next: [
-    "पहले लेआउट देखें या साइट विज़िट पर बात करें?",
-    "Pehle layout dekhein ya site visit par baat karein?",
-  ],
-  commute: [
-    "रोज़ किस इलाके तक आना-जाना होगा?",
-    "Roz kis area tak aana-jaana hoga?",
-  ],
-  visit: [
-    "विज़िट के लिए कौन सा दिन और समय पसंद है? अभी बुकिंग नहीं हुई है।",
-    "Visit ke liye kaunsa din aur time pasand hai? Abhi booking nahi hui hai.",
-  ],
-};
+function questions(style: Style) {
+  const choose = (neutral: string, masculine: string, feminine: string) =>
+    style.form === "neutral" ? neutral : style.form === "feminine" ? feminine : masculine;
+  const prompts: Record<string, [string, string, string]> = {
+    purpose: [
+      choose("घर अपने रहने के लिए चाहिए या निवेश के लिए?", "घर अपने रहने के लिए देख रहे हैं या निवेश के लिए?", "घर अपने रहने के लिए देख रही हैं या निवेश के लिए?"),
+      choose("Ghar khud rehne ke liye chahiye ya investment ke liye?", "Khud rehne ke liye dekh rahe hain ya investment ke liye?", "Khud rehne ke liye dekh rahi hain ya investment ke liye?"),
+      "Is this for your own use or an investment?",
+    ],
+    area: [
+      choose("आपको किस लोकेशन में घर चाहिए?", "आप किस लोकेशन में घर देख रहे हैं?", "आप किस लोकेशन में घर देख रही हैं?"),
+      choose("Kaunsi location pasand hai?", "Aap kis location mein dekh rahe hain?", "Aap kis location mein dekh rahi hain?"),
+      "Which location would you prefer?",
+    ],
+    beds: ["कितने BHK का घर चाहिए?", "Kitne BHK ka ghar chahiye?", "How many bedrooms do you need?"],
+    budget: [
+      choose("आपका कुल बजट कितना है?", "कुल कितना बजट रखना चाहेंगे?", "कुल कितना बजट रखना चाहेंगी?"),
+      choose("Aapka all-in budget kya hai?", "Kitna total budget rakhna chahenge?", "Kitna total budget rakhna chahengi?"),
+      "What’s your budget including all charges?",
+    ],
+    timeline: ["कब तक घर लेने का प्लान है?", "Kab tak khareedne ka plan hai?", "When do you plan to buy?"],
+    next: ["पहले लेआउट देखें या साइट विज़िट पर बात करें?", "Pehle layout dekhein ya site visit par baat karein?", "Shall we discuss layouts or a site visit?"],
+    commute: ["रोज़ किस इलाके तक आना-जाना होगा?", "Roz kis area tak aana-jaana hoga?", "Where do you commute to each day?"],
+    visit: [
+      choose("कौन सा दिन ठीक रहेगा?", "आप कब आ सकते हैं?", "आप कब आ सकती हैं?"),
+      choose("Kaunsa din theek hai?", "Aap kab aa sakte hain?", "Aap kab aa sakti hain?"),
+      "Which day would suit you?",
+    ],
+    hour: [
+      choose("कौन सा समय ठीक रहेगा?", "किस समय आना चाहेंगे?", "किस समय आना चाहेंगी?"),
+      choose("Kaunsa time theek hai?", "Kab aana chahenge?", "Kab aana chahengi?"),
+      "What time suits you?",
+    ],
+  };
+  return prompts;
+}
 const normalize = (s: string) =>
   s
     .toLowerCase()
@@ -246,6 +251,22 @@ function locations(q: string, p: Profile, commuting: boolean) {
     if (p.excluded === p.area) delete p.excluded;
   }
 }
+// Defer just the unanswered field. A volunteered value always takes precedence.
+const uncertain = /अभी साफ़? नहीं|निश्चित नहीं|अभी सोचा नहीं|फिक्स नहीं|डिसाइड नहीं|पक्का नहीं|छोड़ दीजिए|रहने दीजिए|मत पूछिए|baad me bata|tay nahi|fix nahi|not comfortable|not sharing|पता नहीं|मालूम नहीं|तय नहीं|अभी तय नहीं|बाद में बता|बताना नहीं|नहीं बताना|अभी नहीं बता|सोचा नहीं|फाइनल नहीं|निर्णय नहीं|not sure|dont know|havent decided|not decided|rather not|prefer not|undecided|skip|pata (?:nahi|nhi)|decide nahi|share nahi|nahi batana|baad mein bata/;
+const topicsByField = {
+  budget: /बजट|budget/,
+  area: /इलाका|जगह|लोकेशन|location|area/,
+  beds: /बीएचके|कमरे|bhk|bedroom/,
+  timeline: /कब तक|timeline|कब खरीद|कब लेना|when to buy/,
+  finance: /लोन|loan|finance/,
+  purpose: /निवेश|investment|purpose/,
+};
+function deferred(q: string, pending?: string) {
+  if (!uncertain.test(q)) return;
+  const clause = q.split(/[,।;!?]|लेकिन|\bbut\b/).find((s) => uncertain.test(s)) ?? q;
+  return Object.entries(topicsByField).find(([, pattern]) => pattern.test(clause))?.[0] ?? pending;
+}
+
 function capture(q: string, session: Session) {
   const p = { ...session.profile };
   const value = budget(q);
@@ -270,10 +291,11 @@ function capture(q: string, session: Session) {
   }
   const goals = [
     ...q.matchAll(
-      /(?:self|family)$|self[- ]?use|खुद(?: रहने)?|रहने|(?:khud )?(?:rehne|rahne)(?: ke liye)?|own use|family ke liye|invest(?:ment)?|निवेश/g,
+      /(?:self|family)$|self[- ]?use|खुद(?: रहने)?|रहने|(?:khud )?(?:rehne|rahne)(?: ke liye)?|own use|for myself|to live in|family ke liye|invest(?:ment)?|निवेश/g,
     ),
   ];
   for (const goal of goals) {
+    if (uncertain.test(q) && /निवेश या|रहने या|investment or|or investment/.test(q)) continue;
     const kind = /invest|निवेश/.test(goal[0]) ? "Investment" : "Self-use";
     if (rejected(q, goal)) {
       if (p.purpose === kind) delete p.purpose;
@@ -287,36 +309,24 @@ function capture(q: string, session: Session) {
   )
     p.finance = "Self-funded";
   else if (
-    /loan (chahiye|lunga|lena|lenge|required)|लोन (ले|चाहिए)|home loan|^loan$|^लोन$/.test(
+    /loan (chahiye|lunga|lungi|lena|lenge|required)|लोन (ले|लूँग|लूंग|चाहिए)|home loan|^loan$|^लोन$/.test(
       q,
     )
   )
     p.finance = "Loan";
-  const period = q.match(
+  const period = numbers(q).match(
     /(\d+)\s*(months?|mahin[ae]y?|महीन[ेाों]*|years?|saal|साल)/,
   );
   if (period && !/possession|handover|delay|डिलीवरी|पज़ेशन/.test(q))
     p.timeline = period[1] + (/year|saal|साल/.test(period[2]) ? " yr" : " mo");
   else if (
-    /jaldi nahi|जल्दी नहीं|no hurry|explor|देख रहा|just looking|sirf dekh|बाद में खरीद|baad mein lenge/.test(
+    /jaldi nahi|जल्दी नहीं|no hurry|explor|(?:सिर्फ़?|बस) देख रह[ाी]|just looking|sirf dekh|बाद में खरीद|baad mein lenge/.test(
       q,
     )
   )
     p.timeline = "Exploring";
   else if (/immediate|तुरंत|turant|asap/.test(q)) p.timeline = "Now";
   locations(q, p, session.prompt === "commute");
-  const skip =
-    /पता नहीं|not sure|decide nahi|बाद में बता|share nahi|skip|तय नहीं|undecided|बताना नहीं/.test(
-      q,
-    );
-  if (
-    skip &&
-    session.prompt &&
-    ["area", "purpose", "budget", "timeline", "finance"].includes(
-      session.prompt,
-    )
-  )
-    Object.assign(p, { [session.prompt]: "Undecided" });
   return p;
 }
 
@@ -330,6 +340,9 @@ export function shortlist(p: Profile, projects: Project[]) {
 }
 const privacy =
   /\b(?:otp|aadhaar|aadhar|pan card|password|cvv|pin code)\b|ओटीपी|आधार|पासवर्ड|@|(?:\d[\s().+-]*){8,}|[a-z]{5}\d{4}[a-z]/i;
+export function buyerDisplay(value: string) {
+  return privacy.test(normalize(value)) ? "[Private details omitted]" : value.trim();
+}
 const stop =
   /बात मत|call na (?:kar|kr)|dobara (?:call|phone) (?:na|mt)|(?:call|msg|phone|message|contact) (?:mt|na) (?:karo|karna|krna|kro)|do not reach|stop contacting|\bstop\b|\bdnd\b|unsubscribe|remove (?:me|my)|never (?:call|contact|message)|(?:call|phone|message|contact|whatsapp|संपर्क|कॉल|फोन|फ़ोन|मैसेज).{0,15}(?:mat\b|मत|नहीं|न करें|nahi|nhi|band karo)|(?:dont|do not|no more|no|mat|मत)\s+(?:ever )?(?:call|phone|contact|message|text|whatsapp|कॉल|फोन|मैसेज)|दोबारा नहीं|परेशान मत|नंबर हटा|संपर्क बंद/;
 const distance =
@@ -348,6 +361,7 @@ const visitWords = /\b(?:visits?|tour|appointment)\b|विज़?िट|सा�
 const actionWords =
   /\b(?:call ?back|brochures?|details?|advisor|agent|manager|executive|whatsapp|appointment|visits?|tour)\b|कॉलबैक|कॉल बैक|सलाहकार|मैनेजर|मैसेज|विज़?िट|ब्रोशर|जानकारी भेज|साइट देख/;
 function refusal(q: string, pendingVisit: boolean) {
+  if (/^एक मिनट रुकिए[।!. ]*$/.test(q)) return;
   if (
     /(?:do not|dont|never|no longer) (?:want|wish|need) (?:to be )?(?:any )?(?:more )?(?:calls?\b(?! back)|contact|messages?|texts?|to hear from|phone calls?)|(?:please )?leave me alone|delete my (?:number|contact)|(?:संपर्क|कॉल|फोन|फ़ोन) (?:बिलकुल )?(?:ना|न) (?:कीजिये|कीजिए|कर)/.test(
       q,
@@ -405,19 +419,39 @@ function visitClock(q: string) {
 export function converse(
   prev: Session,
   input: string,
-  lang: Language,
+  mode: Locale | "auto",
   catalog: Project[],
+  buyerWpm?: number,
 ): Exchange {
-  const q = normalize(input);
+  const q = normalize(input)
+    .replace(/(?:थ्री|three) *(?:बी *एच *के|bhk)/gu, "3 bhk")
+    .replace(/(?:टू|two) *(?:बी *एच *के|bhk)/gu, "2 bhk")
+    .replace(/(?:फोर|four) *(?:बी *एच *के|bhk)/gu, "4 bhk")
+    .replace(/वेवसिटी|वेब सिटी/g, "वेव सिटी")
+    .replace(/सिद्धार्थविहार/g, "सिद्धार्थ विहार")
+    .replace(/^(?:हेलो|हैलो|hello)[,।! ]+(?=[^ ,।!])/i, "");
   if (!catalog.length || prev.closed || !q || input.length > 360)
     throw Error("Inactive or invalid practice turn");
-  const say = (a: string, b: string) => (lang === "hi" ? a : b);
-  const state = { ...prev, profile: { ...prev.profile } };
   const masked = privacy.test(q);
-  const buyer = masked ? "[Private details omitted]" : input.trim();
+  const prior = prev.style ?? defaults(mode === "auto" ? "hi" : mode);
+  const style = masked ? { ...prior } : adapt(prior, q, mode === "auto", buyerWpm);
+  if (mode !== "auto") style.language = mode;
+  const state: Session = { ...prev, style, profile: { ...prev.profile } };
+  const lang = style.language;
+  const say = (hi: string, mix: string, en: string) =>
+    lang === "hi" ? hi : lang === "mix" ? mix : en;
+  const prompts = questions(style);
+  const promptFor = (key: string) => say(...prompts[key]);
+  const buyer = buyerDisplay(input);
   const finish = (reply: string, next: string, prompt?: string): Exchange => {
     state.prompt = prompt;
     state.next = next;
+    if (!state.closed && !masked) {
+      if (style.calm && state.confirmed) {
+        reply = say("माफ़ कीजिए। ", "Maaf kijiye. ", "I’m sorry. ") + reply;
+      }
+      reply = address(style, reply);
+    }
     return { state, buyer, reply };
   };
   const close = (reason: string, reply: string) => {
@@ -429,8 +463,11 @@ export function converse(
     state.closed = reason;
     return finish(reply, reason);
   };
-  const result = resolve(catalog, prev.selected, q, prev.profile.beds);
-  const declined = refusal(q, prev.prompt === "visit");
+  // Contact refusals always win, including ambiguous English "do not call me" requests.
+  const intent = q.replace(/(?:सर|मैम|मैडम) मत (?:कहिए|बोलिए|बुलाइए)|(?:sir|maam|madam) mat (?:boliye|bolo|kahiye)/g, " ");
+  const facts = intent.replace(/पता नहीं|लोकेशन (?:अभी )?तय नहीं|location (?:not decided|undecided)/g, " ");
+  const result = resolve(catalog, prev.selected, facts, prev.profile.beds);
+  const declined = refusal(intent, prev.prompt === "visit" && !uncertain.test(q));
   if (
     declined === "Visit declined" ||
     declined === "Declined" ||
@@ -439,11 +476,16 @@ export function converse(
     return close(
       declined,
       declined === "Ended"
-        ? say("जी, अभी यहीं रुकती हूँ।", "Ji, abhi yahin rukti hoon.")
+        ? say(
+          "जी, अभी यहीं रुकती हूँ।",
+          "Ji, abhi yahin rukti hoon.",
+          "Of course. I’ll stop here.",
+        )
         : say(
-            "ठीक है, कोई कार्रवाई नहीं होगी।",
-            "Theek hai, koi action nahi hoga.",
-          ),
+          "ठीक है, कोई कार्रवाई नहीं होगी।",
+          "Theek hai, koi action nahi hoga.",
+          "Understood. No action will be taken.",
+        ),
     );
   }
   if (
@@ -455,6 +497,7 @@ export function converse(
       say(
         "जी, यहीं रुकती हूँ। आगे कोई संपर्क नहीं।",
         "Ji, yahin rukti hoon. Aage koi contact nahi.",
+        "I’ll stop here. No further contact.",
       ),
     );
   if (
@@ -467,10 +510,11 @@ export function converse(
       say(
         "माफ़ कीजिए, गलत नंबर है। यहीं रुकती हूँ।",
         "Maaf kijiye, galat number hai. Yahin rukti hoon.",
+        "Sorry, I have the wrong number. I’ll stop here.",
       ),
     );
   if (
-    /not interested|interest (?:nahi|nhi)|दिलचस्पी नहीं|रुचि नहीं|नहीं खरीदना|nahi kharidna|mujhe nahi chahiye|not looking|no interest|मुझे नहीं चाहिए|^no(?: thanks)?[.! ]*$|^नहीं[। ]*$|^nahi[.! ]*$/.test(
+    /not interested|नहीं खरीदन[ीा]|खरीदना नहीं चाहत[ीा]|खरीदने में दिलचस्पी नहीं|interest (?:nahi|nhi)|दिलचस्पी नहीं|रुचि नहीं|nahi kharidna|mujhe nahi chahiye|not looking|no interest|मुझे नहीं चाहिए|^no(?: thanks)?[.! ]*$|^नहीं[। ]*$|^nahi[.! ]*$/.test(
       q,
     )
   )
@@ -479,6 +523,7 @@ export function converse(
       say(
         "ठीक है, आपके समय के लिए धन्यवाद।",
         "Theek hai, aapke samay ke liye shukriya.",
+        "Thank you for your time.",
       ),
     );
   if (
@@ -491,6 +536,7 @@ export function converse(
       say(
         "माफ़ कीजिए, पूछताछ की पुष्टि नहीं हुई। यहीं रुकते हैं।",
         "Maaf kijiye, enquiry confirm nahi hui. Yahin rukte hain.",
+        "Sorry, I couldn’t confirm the enquiry. I’ll stop here.",
       ),
     );
   const callback =
@@ -499,7 +545,7 @@ export function converse(
     );
   if (
     callback ||
-    /busy|व्यस्त|अभी समय नहीं|time nahi|abhi nahi|अभी बात नहीं|बात नहीं कर|abhi baat nahi|cant talk|cannot talk|बाद में बात|meeting|driving/.test(
+    /busy|व्यस्त|अभी समय नहीं|अभी वक्त नहीं|अभी बोल नहीं|बात नहीं कर सक|baat nahi kar sak|abhi time nhi|no time to talk|time nahi|abhi nahi(?! bata)|अभी बात नहीं|बात नहीं कर|abhi baat nahi|cant talk|cannot talk|बाद में बात|meeting|driving/.test(
       q,
     )
   )
@@ -507,19 +553,22 @@ export function converse(
       callback ? "Callback requested" : "Busy",
       callback
         ? say(
-            "ठीक है, बाद में बात करने का अनुरोध समझ गई। अभ्यास में कोई कॉल तय नहीं हुई।",
-            "Baad mein baat karne ki request samajh gayi. Koi call schedule nahi hui.",
-          )
+          "ठीक है, बाद में बात करने का अनुरोध समझ गई। अभ्यास में कोई कॉल तय नहीं हुई।",
+          "Baad mein baat karne ki request samajh gayi. Koi call schedule nahi hui.",
+          "I understand you’d prefer a later call. No call has been scheduled.",
+        )
         : say(
-            "ठीक है, अभी यहीं रुकती हूँ।",
-            "Theek hai, abhi yahin rukti hoon.",
-          ),
+          "ठीक है, अभी यहीं रुकती हूँ।",
+          "Theek hai, abhi yahin rukti hoon.",
+          "Of course. I’ll let you go.",
+        ),
     );
   if (masked)
     return finish(
       say(
         "कृपया निजी विवरण साझा न करें। केवल काल्पनिक ज़रूरत लिखें।",
         "Private details share na karein. Sirf imaginary requirement likhein.",
+        "Please leave out personal details. Use a fictional example here.",
       ),
       prev.next,
       prev.prompt,
@@ -533,33 +582,52 @@ export function converse(
       say(
         "मैं सिया हूँ, इस अभ्यास की वर्चुअल सेल्स असिस्टेंट। कोई असली कॉल नहीं हो रही है।",
         "Main Siya hoon, is practice ki virtual Sales Assistant. Koi real call nahi ho rahi.",
+        "I’m Siya, the virtual sales assistant for this simulation. This isn’t a real call.",
       ),
       prev.next,
       prev.prompt,
     );
+  if (prev.confirmed && /^(?:एक सेकंड|एक मिनट रुकिए|सुनिए|सुनो|मेरी बात सुनिए|मुझे बोलने दीजिए|एक बात और|let me speak|wait a second|ek second|suniye)[।!. ]*$/.test(q))
+    return finish(say("जी, आप बताइए।", "Ji, aap bataiye.", "Of course, go ahead."), prev.next, prev.prompt);
+  if (style.calm && !prev.confirmed && !yes.test(q))
+    return close("Ended", say("माफ़ कीजिए, यहीं रुकती हूँ।", "Maaf kijiye, yahin rukti hoon.", "I’m sorry. I’ll stop here."));
+  const held = deferred(q, prev.prompt);
   const hesitant = /nahi|nhi|नही|\bno\b/.test(
-    q.replace(/जल्दी नहीं|jaldi nahi|no hurry|loan nahi|लोन नहीं/g, ""),
+    (held && !prev.confirmed ? q.replace(uncertain, "") : q).replace(/जल्दी नहीं|jaldi nahi|no hurry|loan nahi|लोन नहीं/g, ""),
   );
   if (!prev.confirmed && (!yes.test(q) || hesitant))
     return finish(
       say(
-        "पहले पुष्टि कर लें। क्या पूछताछ आपने की थी और अभी बात कर सकते हैं?",
-        "Pehle confirm kar lein. Kya enquiry aapne ki thi aur abhi baat kar sakte hain?",
+        "पहले पुष्टि कर लें। क्या पूछताछ आपने की थी और अभी बात हो सकती है?",
+        "Pehle confirm kar lein. Kya enquiry aapne ki thi aur abhi baat ho sakti hai?",
+        "Did you make the property enquiry, and is now a good time to talk?",
       ),
       "Confirm enquiry",
     );
   state.confirmed = true;
   const p = (state.profile = capture(q, prev));
+  const deferredKeys = new Set([held]);
+  for (const clause of q.split(/[,।;!?]|लेकिन|\bbut\b/)) {
+    if (!uncertain.test(clause)) continue;
+    for (const [key, topic] of Object.entries(topicsByField))
+      if (topic.test(clause)) deferredKeys.add(key);
+  }
+  for (const key of deferredKeys) {
+    if (!key || !Object.hasOwn(topicsByField, key) || p[key as keyof Profile]) continue;
+    state.skipped = [...new Set([...(state.skipped ?? []), key])];
+    if (key === "budget") p.budget = "Undecided";
+  }
+  state.skipped = state.skipped?.filter((key) => !p[key as keyof Profile] || p[key as keyof Profile] === "Undecided");
   const ask = (key: string, lead = "", next = "Continue practice") =>
     finish(
-      (lead + " " + prompts[key][lang === "hi" ? 0 : 1]).trim(),
+      (lead + " " + promptFor(key)).trim(),
       next,
       key,
     );
   const follow = (lead = "") => {
     const key = (
-      ["purpose", "area", "beds", "budget", "timeline", "finance"] as const
-    ).find((k) => !p[k] && !(k === "area" && state.selected.length));
+      ["purpose", "area", "beds", "budget", "timeline"] as const
+    ).find((k) => !p[k] && !state.skipped?.includes(k) && !(k === "area" && state.selected.length));
     return ask(
       key ?? "next",
       lead,
@@ -570,17 +638,20 @@ export function converse(
   const suggest = () =>
     options.length
       ? say(
-          "लेआउट के अनुसार विकल्प हैं ",
-          "Layout ke hisaab se options hain ",
-        ) +
-        options.map((x) => x.name).join(", ") +
-        say(
-          "। कीमत और स्टॉक की पुष्टि बाकी है।",
-          ". Price aur stock abhi unconfirmed hain.",
-        )
+        "लेआउट के अनुसार विकल्प हैं ",
+        "Layout ke hisaab se options hain ",
+        "Matching layouts include ",
+      ) +
+        options.map((x) => {
+          if (style.detail !== "detailed" || style.calm) return x.name;
+          const sizes = layouts(x, p.beds).map(([beds, area]) =>
+            beds + " BHK · " + area + say(" वर्ग फुट कारपेट", " sq ft carpet", " sq ft carpet"));
+          return x.name + " (" + x.area + ", " + sizes.join(", ") + ")";
+        }).join(", ") + say("।", ".", ".")
       : say(
-          "इन शर्तों के लिए मेरे पास सत्यापित लेआउट नहीं है। दूसरे विकल्प की जाँच टीम से करनी होगी।",
-          "In requirements ka verified layout nahi hai. Team se alternatives check karne honge.",
+          "इस पसंद का लेआउट नहीं मिला।",
+          "Is preference ka layout nahi mila.",
+          "I couldn’t find a matching layout.",
         );
   const handoff = () =>
     close(
@@ -588,6 +659,7 @@ export function converse(
       say(
         "इस बात के लिए सेल्स सलाहकार से चर्चा उचित होगी। अभ्यास में किसी को अनुरोध नहीं भेजा गया है।",
         "Sales advisor se discussion sahi rahega. Practice mein kisi ko request nahi bheji gayi.",
+        "A sales advisor could help with this. No request has been sent.",
       ),
     );
   if (
@@ -604,8 +676,9 @@ export function converse(
   )
     return finish(
       say(
-        "दस्तावेज़ की जाँच के बिना पुष्टि नहीं कर सकती। क्या आप सलाहकार से बात करना चाहेंगे?",
-        "Documents check kiye bina confirm nahi kar sakti. Kya advisor se baat karna chahenge?",
+        "दस्तावेज़ की जाँच के बिना पुष्टि नहीं कर सकती। क्या सलाहकार से बात करनी है?",
+        "Documents check kiye bina confirm nahi kar sakti. Kya advisor se baat karni hai?",
+        "I can’t confirm that without reviewing the documents. Would you like to speak with an advisor?",
       ),
       "Review documents",
       "advisor",
@@ -620,12 +693,17 @@ export function converse(
       say(
         "जानकारी की रुचि समझ गई। अभ्यास में कोई मैसेज नहीं भेजा गया।",
         "Details ki request samajh gayi. Practice mein koi message nahi bheja gaya.",
+        "I understand you’d like more information. No message was sent.",
       ),
     );
   if ("exit" in result)
     return close(
       "Ended",
-      say("ठीक है, यहीं रुकती हूँ।", "Theek hai, yahin rukti hoon."),
+      say(
+        "ठीक है, यहीं रुकती हूँ।",
+        "Theek hai, yahin rukti hoon.",
+        "I’ll stop here.",
+      ),
     );
   const unrelated =
     /\b(?:ska|sg)[ -]+[\p{L}\p{M}]+/u.test(q) && !result.projects.length;
@@ -648,10 +726,12 @@ export function converse(
     (prev.prompt === "visit" &&
       !/price|कीमत|महंग|mehng|cancel|दूर|budget|बजट|rera|रेरा/.test(q))
   ) {
+    if (held === "visit")
+      return close("Visit deferred", say("जी, जब सुविधाजनक हो तब तय कर लीजिए।", "Ji, jab convenient ho tab decide kar lijiye.", "Of course. Take your time."));
     const day = q.match(
       /sunday|monday|tuesday|wednesday|thursday|friday|saturday|रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|tomorrow|कल|\bkal\b|weekend|वीकेंड/,
     );
-    const hour = visitClock(q);
+    const hour = visitClock(numbers(q));
     const date = day?.[0] ?? prev.visitDay;
     if (hour === null) {
       state.visitDay = date;
@@ -662,30 +742,32 @@ export function converse(
         say(
           "समय स्पष्ट नहीं है। कृपया 7 pm या 19:00 जैसे सही समय की पुष्टि करें।",
           "Time clear nahi hai. 7 pm ya 19:00 jaise valid time ki pushti karein.",
+          "Could you give a valid time such as 7 pm or 19:00?",
         ),
         "Clarify visit time",
         "visit",
       );
     }
-    const time = hour ?? prev.visitTime;
+    const period = q.match(/सुबह|शाम|दोपहर|रात|morning|evening|afternoon|subah|shaam/)?.[0];
+    const time = hour && period && !/(am|pm)$/.test(hour)
+      ? period + " " + hour
+      : hour ?? prev.visitTime;
     state.visitDay = date;
     state.visitTime = time;
     if (date || time) p.when = [date, time].filter(Boolean).join(" ");
     if (!date || !time) {
       if (date)
         return finish(
-          say(
-            "किस समय आना चाहेंगे? बुकिंग अभी बाकी है।",
-            "Kaunsa time pasand hai? Booking abhi baaki hai.",
-          ),
+          promptFor("hour"),
           "Visit interest",
           "visit",
         );
       if (time)
         return finish(
           say(
-            "कौन सा दिन ठीक रहेगा? बुकिंग अभी बाकी है।",
-            "Kaunsa din theek rahega? Booking abhi baaki hai.",
+            "कौन सा दिन ठीक रहेगा?",
+            "Kaunsa din theek rahega?",
+            "Which day suits you?",
           ),
           "Visit interest",
           "visit",
@@ -695,11 +777,14 @@ export function converse(
     return close(
       "Visit interest only",
       say(
-        "समय की पसंद समझ गई। टीम की पुष्टि बाकी है, कोई बुकिंग नहीं हुई है।",
-        "Time preference samajh gayi. Team ki confirmation baaki hai, koi booking nahi hui.",
+        "जी, आपकी पसंद " + date + " " + time + " है।",
+        "Ji, aapki preference " + date + " " + time + " hai.",
+        "Your preferred time is " + date + " " + time + ".",
       ),
     );
   }
+  if (style.calm && !/price|कीमत|stock|cost|rera|availability|payment|emi|महंग|mehng|बजट|expensive/.test(q))
+    return finish(say("हम यहीं रुक सकते हैं।", "Hum yahin ruk sakte hain.", "We can stop here."), prev.next, prev.prompt);
   if (expensive.test(q)) {
     p.concern = "Price";
     if (p.budget === "Undecided")
@@ -707,24 +792,22 @@ export function converse(
         say(
           "कोई बात नहीं, पहले लेआउट देखते हैं।",
           "Koi baat nahi, pehle layouts dekhte hain.",
+          "That’s fine. We can start with layouts.",
         ),
       );
     if (!p.budget)
       return ask(
         "budget",
         say(
-          "समझ गई। बेस प्राइस के अलावा पार्किंग और दूसरे खर्च भी मायने रखते हैं।",
-          "Samajh gayi. Base price ke saath parking aur extra charges bhi matter karte hain.",
+          "जी,",
+          "Ji,",
+          "Understood.",
         ),
         "Clarify budget",
       );
     return follow(
-      say("आपकी सीमा ", "Aapki limit ") +
-        p.budget +
-        say(
-          " है। लिखित कुल खर्च के बिना बजट में होने का दावा नहीं करूँगी।",
-          " hai. Written total cost ke bina budget fit confirm nahi karungi.",
-        ),
+      say("जी, आपका बजट ", "Ji, aapka budget ", "Your budget is ") +
+        p.budget + say(" है।", " hai.", "."),
     );
   }
   if (distance.test(q)) {
@@ -732,7 +815,11 @@ export function converse(
     if (!p.commute)
       return ask(
         "commute",
-        say("रोज़ की दूरी मायने रखती है।", "Daily commute important hai."),
+        say(
+          "रोज़ की दूरी मायने रखती है।",
+          "Daily commute important hai.",
+          "Your daily commute matters.",
+        ),
       );
   }
   if ((prev.prompt === "commute" || distance.test(q)) && p.commute)
@@ -741,8 +828,8 @@ export function converse(
         say(
           " के लिए व्यस्त समय में रास्ता जाँचें। ",
           " ke liye peak hours mein route check karein. ",
-        ) +
-        (p.excluded || p.beds ? suggest() : ""),
+          " is worth checking at peak hours. ",
+        ),
     );
   if (
     /family se|wife se|husband se|परिवार से|घर पर पूछ|परिवार की|discuss with|spouse/.test(
@@ -754,6 +841,7 @@ export function converse(
       say(
         "ज़रूर, परिवार के साथ आराम से तय करें। क्या तुलना के लिए कारपेट एरिया और लोकेशन देखें?",
         "Bilkul, family ke saath decide karein. Comparison ke liye carpet area aur location dekhein?",
+        "Take your time to discuss it with your family. Shall we compare carpet area and location?",
       ),
       "Family review",
       "compare",
@@ -769,6 +857,7 @@ export function converse(
       say(
         "दोनों लिखित ऑफर में एक ही यूनिट, कारपेट एरिया, पार्किंग और कुल खर्च मिलाएँ।",
         "Dono written offers mein same unit, carpet area, parking aur total cost compare karein.",
+        "Compare the same unit, carpet area, parking and total cost in both written offers.",
       ),
     );
   }
@@ -778,10 +867,15 @@ export function converse(
       say(
         "डेवलपर का रिकॉर्ड और RERA अपडेट जाँचें। हैंडओवर की गारंटी नहीं दे सकती।",
         "Developer record aur RERA updates check karein. Handover guarantee nahi de sakti.",
+        "Check the developer’s record and RERA updates. I can’t guarantee handover.",
       ) +
         (state.selected.length
           ? " " + answer("completion")
-          : say(" किस प्रोजेक्ट की बात है?", " Kaunsa project?")),
+          : say(
+            " किस प्रोजेक्ट की बात है?",
+            " Kaunsa project?",
+            " Which project are you considering?",
+          )),
       "Verify construction",
       "completion",
     );
@@ -792,6 +886,7 @@ export function converse(
       say(
         "बिल्कुल, अभी फैसला ज़रूरी नहीं है।",
         "Bilkul, abhi decision lena zaroori nahi hai.",
+        "There’s no rush to decide.",
       ),
     );
   }
@@ -803,8 +898,9 @@ export function converse(
     p.concern = "Finance";
     return finish(
       say(
-        "किस्त और लोन की मंज़ूरी बैंक की लिखित शर्तों पर निर्भर है। क्या आप सलाहकार से बात करना चाहेंगे?",
-        "EMI aur loan approval bank ki written terms par depend karte hain. Advisor se baat karna chahenge?",
+        "किस्त और लोन की मंज़ूरी बैंक की लिखित शर्तों पर निर्भर है। क्या सलाहकार से बात करनी है?",
+        "EMI aur loan approval bank ki written terms par depend karte hain. Advisor se baat karni hai?",
+        "Loan approval and instalments depend on the bank’s written terms. Would you like to speak with an advisor?",
       ),
       "Review finance",
       "advisor",
@@ -816,14 +912,24 @@ export function converse(
       "Verify returns",
     );
   if (
-    /price|daam|keemat|kimat|discount|डिस्काउंट|\brate\b|cost|stock|availab|inventory|offer|कीमत|दाम|(?<![\p{L}\p{M}])रेट(?![\p{L}\p{M}])|खाली|उपलब्ध|छूट|kitne ka|कितने का/u.test(
+    /स्टॉक|price|daam|keemat|kimat|discount|डिस्काउंट|\brate\b|cost|stock|availab|inventory|offer|कीमत|दाम|(?<![\p{L}\p{M}])रेट(?![\p{L}\p{M}])|खाली|उपलब्ध|छूट|kitne ka|कितने का/u.test(
       q,
     )
-  )
+  ) {
+    // Answer only the commercial fact the buyer actually asked for.
+    const stock = /stock|availab|inventory|खाली|उपलब्ध|स्टॉक/.test(q);
+    const price = /price|\brate\b|daam|keemat|kimat|cost|discount|offer|दाम|(?<![\p{L}\p{M}])रेट(?![\p{L}\p{M}])|कीमत|छूट|डिस्काउंट/u.test(q);
+    const subject = stock && price
+      ? say("कीमत और उपलब्धता", "Price aur availability", "Price and availability")
+      : stock ? say("उपलब्धता", "Availability", "Availability")
+      : /discount|छूट|डिस्काउंट/.test(q) ? say("छूट", "Discount", "Discount")
+      : say("कीमत", "Price", "Price");
     return finish(
-      respond({ topic: "price", projects: catalog }, lang),
+      subject + say(" की पुष्टि बाकी है।", " abhi unconfirmed hai.", stock && price ? " are unconfirmed." : " is unconfirmed."),
       "Verify price and stock",
+      prev.prompt && !p[prev.prompt as keyof Profile] ? prev.prompt : undefined,
     );
+  }
   if (/payment|पेमेंट|भुगतान|booking amount|down ?payment/.test(q))
     return finish(
       respond({ topic: "payment", projects: catalog }, lang),
@@ -839,6 +945,7 @@ export function converse(
       say(
         "कृपया तुलना के लिए दोनों प्रोजेक्ट के नाम साथ लिखें।",
         "Comparison ke liye dono project names saath likhein.",
+        "Please name the two projects you’d like to compare.",
       ),
       "Choose two projects",
     );
@@ -848,6 +955,7 @@ export function converse(
       say(
         "यह प्रोजेक्ट मेरी सूची में सत्यापित नहीं है।",
         "Ye project meri list mein verified nahi hai.",
+        "I can’t verify that project from my list.",
       ),
       "Check project",
     );
@@ -856,9 +964,11 @@ export function converse(
       q,
     )
   ) {
-    if (!p.area && !p.beds) return ask("area");
+    if (!p.area && !p.beds) return state.skipped?.includes("area") ? follow() : ask("area");
     return finish(suggest(), "Review layouts");
   }
+  if (held && state.skipped?.includes(held))
+    return follow(say("जी,", "Ji,", "Of course."));
   if (state.selected.length && result.projects.length) {
     if (
       ["rera", "location", "amenities", "completion", "plans"].includes(
@@ -882,17 +992,24 @@ export function converse(
     /carpet|कारपेट|layout/.test(q)
   ) {
     return finish(
-      say("कृपया प्रोजेक्ट का नाम भी लिखें।", "Project ka naam bhi likhein."),
+      say(
+        "कृपया प्रोजेक्ट का नाम भी लिखें।",
+        "Project ka naam bhi likhein.",
+        "Which project do you mean?",
+      ),
       "Choose a project",
       result.topic,
     );
   }
   const changed = JSON.stringify(prev.profile) !== JSON.stringify(p);
+  if (!changed && prev.prompt === "next" && uncertain.test(q))
+    return close("Ended", say("जी, आप आराम से सोच लीजिए।", "Ji, aap aaram se soch lijiye.", "Of course. Take your time."));
   if (prev.prompt === "next" && yes.test(q))
     return finish(
       say(
         "लेआउट या साइट विज़िट में से किस पर बात करें?",
         "Layout ya site visit, kis par baat karein?",
+        "Shall we discuss layouts or a site visit?",
       ),
       "Discuss next step",
       "next",
@@ -905,28 +1022,36 @@ export function converse(
     Object.hasOwn(prompts, prev.prompt)
   )
     return finish(
-      say("थोड़ा और बताइए।", "Thoda aur bataiye.") +
+      say(
+        "थोड़ा और बताइए।",
+        "Thoda aur bataiye.",
+        "Could you tell me a little more?",
+      ) +
         " " +
-        prompts[prev.prompt][lang === "hi" ? 0 : 1],
+        promptFor(prev.prompt),
       prev.next,
       prev.prompt,
     );
+  if (!changed && prev.confirmed &&
+    (style.form !== prior.form || style.title !== prior.title ||
+     style.preferred !== prior.preferred || style.pace !== prior.pace ||
+     style.detail !== prior.detail || style.language !== prior.language)) {
+    if (style.detail === "detailed" && style.detail !== prior.detail && (p.area || p.beds))
+      return finish(suggest(), "Review layouts");
+    if (prev.prompt && Object.hasOwn(prompts, prev.prompt))
+      return finish(promptFor(prev.prompt), prev.next, prev.prompt);
+    return follow();
+  }
   if (!changed && prev.confirmed && !yes.test(q))
     return finish(
       say(
-        "यह बात समझ नहीं पाई। क्या आप इसे दूसरे शब्दों में बताएँगे?",
-        "Ye baat samajh nahi aayi. Doosre shabdon mein bata sakte hain?",
+        "यह बात समझ नहीं पाई। कृपया इसे दूसरे शब्दों में बताइए।",
+        "Ye baat samajh nahi aayi. Doosre shabdon mein batayein, please.",
+        "I didn’t quite follow. Could you rephrase that?",
       ),
       "Clarify request",
       prev.prompt,
     );
-  return follow(
-    p.beds &&
-      p.area &&
-      (!prev.profile.beds ||
-        prev.profile.area !== p.area ||
-        prev.profile.beds !== p.beds)
-      ? suggest()
-      : say("जी, समझ गई।", "Ji, samajh gayi."),
-  );
+  // Keep layout suggestions in the preview unless the buyer asks for them.
+  return follow(!prev.confirmed ? say("जी,", "Ji,", "Thanks.") : "");
 }
